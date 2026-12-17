@@ -86,7 +86,7 @@ jobs:
           # glslangValidator: needed by Mesa; download the official macOS universal release tarball
           curl -sSfL https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-macos-universal-release.tar.gz -o "$RUNNER_TEMP/glslang.tar.gz"
           mkdir -p "$RUNNER_TEMP/glslang-x" && tar -C "$RUNNER_TEMP/glslang-x" -xzf "$RUNNER_TEMP/glslang.tar.gz"
-          GV="$(find "$RUNNER_TEMP/glslang-x" -name glslangValidator -type f -print -quit)"
+          GV="$(python3 -c "import glob,sys; g=glob.glob(sys.argv[1]+'/**/glslangValidator',recursive=True); print(g[0] if g else '')" "$RUNNER_TEMP/glslang-x")"
           echo "glslangValidator at $GV"; "$GV" --version >/dev/null 2>&1 || true; ls -la "$RUNNER_TEMP/tools/bin/"
           cp "$GV" "$RUNNER_TEMP/tools/bin/glslangValidator"
           GD="$(dirname "$GV")"; for t in glslang glslangValidator glslangDefaultConfiguration.h; do if [ -f "$GD/$t" ]; then cp "$GD/$t" "$RUNNER_TEMP/tools/bin/"; fi; done
