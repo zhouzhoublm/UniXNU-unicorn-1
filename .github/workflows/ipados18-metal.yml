@@ -1,0 +1,230 @@
+name: ipados18-metal
+
+# Build the iPadOS 18 / 22H374 userland from the iPad IPSW, build the Pong
+# Adreno 730 Metal plugin bundle (Turnip + metal2vulkan bridge + plugin) on the
+# macOS runner, inject it into the prepared OS volume with refresh_metal, and
+# publish the SHNGROOT userdata image (same shape as package.yml's userdata).
+#
+# Derived from package.yml's userdata job (same inputs) plus the Metal steps.
+on:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: "OS profile of the images"
+        type: choice
+        options: ["ipados-18.7.10-22H374"]
+        default: "ipados-18.7.10-22H374"
+      ipsw_url:
+        description: "https URL of the iPadOS 18.7.10 / 22H374 restore (.ipsw)"
+        type: string
+        default: ""
+      ipsw_sha256:
+        description: "Optional sha256 of that IPSW; a mismatch stops the run."
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipados18-metal-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  OS_PROFILE: ${{ inputs.os || 'ipados-18.7.10-22H374' }}
+  IPSW_URL: ${{ inputs.ipsw_url }}
+  IPSW_SHA256: ${{ inputs.ipsw_sha256 }}
+
+jobs:
+  metal-userdata:
+    name: metal plugin + userdata image
+    runs-on: macos-15-intel
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: device
+          submodules: recursive
+      - name: reclaim disk
+        run: |
+          set -euo pipefail
+          selected="$(xcode-select -p)"
+          echo "xcode-select: ${selected}"
+          # Peak of this job is about 37 GiB for userdata plus GPU toolchain.
+          need=$((80 * 1024 * 1024))
+          avail="$(df -k / | awk 'NR==2 {print $4}')"
+          echo "avail_kb=${avail} need_kb=${need}"
+          if [ "$avail" -lt "$need" ]; then
+            for app in /Applications/Xcode*.app; do
+              [ -d "$app" ] || continue
+              case "$selected" in
+                "$app"/*) echo "keep $app" ;;
+                *) echo "remove $app"; sudo rm -rf "$app" ;;
+              esac
+            done
+          fi
+          sudo rm -rf /Library/Developer/CoreSimulator/Caches /Library/Developer/CoreSimulator/Devices || true
+          rm -rf "$HOME/Library/Developer/CoreSimulator" "$HOME/Library/Developer/Xcode/DerivedData" || true
+          df -h
+      - name: tools
+        run: |
+          set -euo pipefail
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          python3 -m pip install --quiet --break-system-packages pyhpke
+          brew install bison glslang lzfse dtc mtools nasm acpica || true
+          curl -sSf https://sh.rustup.rs -o "$RUNNER_TEMP/rustup-init.sh"
+          sh "$RUNNER_TEMP/rustup-init.sh" -y --profile minimal --default-toolchain stable
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustc --version; cargo --version
+          rustup target add aarch64-apple-ios
+          # meson/ninja/mako/pyyaml/packaging in a venv for Turnip
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --upgrade pip
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet meson ninja mako pyyaml packaging
+          "$RUNNER_TEMP/venv/bin/meson" --version
+          ok=1
+          for t in hdiutil diskutil aea python3; do
+            command -v "$t" >/dev/null || { echo "missing tool: $t"; ok=0; }
+          done
+          sudo -n true || { echo 'this runner cannot sudo -n, and the userland chain needs it'; ok=0; }
+          [ "$ok" = 1 ]
+          echo "PATH=$HOME/.cargo/bin:$PATH" >> "$GITHUB_ENV"
+      - name: prepared userland from the IPSW
+        run: |
+          set -euo pipefail
+          url="$(printf '%s' "${IPSW_URL}" | tr -d '[:space:]')"
+          sha="$(printf '%s' "${IPSW_SHA256}" | tr -d '[:space:]' | tr 'A-F' 'a-f')"
+          if [ -z "$url" ]; then
+            echo 'No ipsw_url input'; exit 1
+          fi
+          case "$url" in
+            https://*) ;;
+            *) echo "ipsw_url must be an https URL, got: ${url}" >&2; exit 1 ;;
+          esac
+          rm -rf "${RUNNER_TEMP}/pong-userland" "${RUNNER_TEMP}/pong-ipsw-work"
+          python3 device/scripts/prepare-pong-userland-from-ipsw.py \
+            --ipsw-url "$url" \
+            --work-dir "${RUNNER_TEMP}/pong-ipsw-work" \
+            --out "${RUNNER_TEMP}/pong-userland" \
+            --developer "$(xcode-select -p)" \
+            --json-out ci-userland-from-ipsw.json \
+            --volume-layout-out ci-volume-layout.json \
+            --jobs 4 \
+            ${sha:+--ipsw-sha256 "$sha"}
+          printf '%s\n' "${RUNNER_TEMP}/pong-userland" > ci-userland-path.txt
+          df -h
+      - name: prepare mesa source
+        run: |
+          set -euo pipefail
+          MESA_SRC="${RUNNER_TEMP}/mesa-src"
+          MESA_PIN=85fda3b36405bcaea8bffc64aa4f2651dc90770d
+          git init -q "${MESA_SRC}"
+          git -C "${MESA_SRC}" remote add origin https://gitlab.freedesktop.org/mesa/mesa.git
+          git -C "${MESA_SRC}" config core.compression 0
+          git -C "${MESA_SRC}" fetch -q --depth 1 origin ${MESA_PIN} || \
+            (git -C "${MESA_SRC}" fetch -q --filter=blob:none origin && git -C "${MESA_SRC}" checkout -q ${MESA_PIN})
+          git -C "${MESA_SRC}" checkout -q FETCH_HEAD 2>/dev/null || true
+          git -C "${MESA_SRC}" log -1 --oneline
+          rm -rf "${RUNNER_TEMP}/pong-mesa"
+          python3 device/scripts/prepare-pong-mesa.py --repository "${MESA_SRC}" --out "${RUNNER_TEMP}/pong-mesa"
+      - name: prepare metal2vulkan source
+        run: |
+          set -euo pipefail
+          M2V_SRC="${RUNNER_TEMP}/metal2vulkan-src"
+          M2V_PIN=624bab3918de5b978e1101517abca2b4fa426565
+          git init -q "${M2V_SRC}"
+          git -C "${M2V_SRC}" remote add origin https://github.com/steelbrain/metal2vulkan.git
+          git -C "${M2V_SRC}" config core.compression 0
+          git -C "${M2V_SRC}" fetch -q --depth 1 origin ${M2V_PIN} || \
+            (git -C "${M2V_SRC}" fetch -q --filter=blob:none origin && git -C "${M2V_SRC}" checkout -q ${M2V_PIN})
+          git -C "${M2V_SRC}" checkout -q FETCH_HEAD 2>/dev/null || true
+          git -C "${M2V_SRC}" log -1 --oneline
+          rm -rf "${RUNNER_TEMP}/pong-metal2vulkan"
+          python3 device/scripts/prepare-pong-metal-parity.py --repository "${M2V_SRC}" --out "${RUNNER_TEMP}/pong-metal2vulkan"
+      - name: build Turnip (Mesa freedreno Vulkan, Darwin)
+        run: |
+          set -euo pipefail
+          rm -rf "${RUNNER_TEMP}/turnip"
+          python3 device/scripts/build-pong-turnip.py \
+            --mesa "${RUNNER_TEMP}/pong-mesa" \
+            --abi-directory device/drivers/PongAdreno/submit \
+            --tools-directory "$(dirname "$(command -v glslangValidator)")" \
+            --venv "${RUNNER_TEMP}/venv" \
+            --output-dir "${RUNNER_TEMP}/turnip" \
+            --guest-build 22H374 \
+            --developer-dir "$(xcode-select -p)"
+          ls -la "${RUNNER_TEMP}/turnip/src/freedreno/vulkan/" | head
+      - name: build Metal bridge
+        run: |
+          set -euo pipefail
+          rm -rf "${RUNNER_TEMP}/metal-bridge"
+          python3 device/scripts/build-pong-metal-bridge.py \
+            --translator "${RUNNER_TEMP}/pong-metal2vulkan" \
+            --guest-build 22H374 \
+            --output-dir "${RUNNER_TEMP}/metal-bridge" \
+            --developer-dir "$(xcode-select -p)"
+      - name: build Metal plugin bundle
+        run: |
+          set -euo pipefail
+          rm -rf "${RUNNER_TEMP}/metal-plugin"
+          python3 device/scripts/build-pong-metal-plugin.py \
+            --bridge-directory "${RUNNER_TEMP}/metal-bridge" \
+            --guest-build 22H374 \
+            --turnip-library "${RUNNER_TEMP}/turnip/src/freedreno/vulkan/libvulkan_freedreno.dylib" \
+            --output-dir "${RUNNER_TEMP}/metal-plugin" \
+            --developer-dir "$(xcode-select -p)"
+          ls -la "${RUNNER_TEMP}/metal-plugin/PongAdrenoMetal.bundle"
+      - name: inject Metal plugin into prepared OS (refresh_metal)
+        run: |
+          set -euo pipefail
+          prepared="$(cat ci-userland-path.txt)"
+          cp -c "$prepared/pong-ipados18-system.cdr" "${RUNNER_TEMP}/system-before-metal.cdr" || cp "$prepared/pong-ipados18-system.cdr" "${RUNNER_TEMP}/system-before-metal.cdr"
+          sudo -n python3 device/userland/build-ipados18.py refresh_metal \
+            --out "$prepared" --runtime "${RUNNER_TEMP}/metal-plugin"
+          ls -la "$prepared/pong-ipados18-system.cdr"
+          # re-split the updated OS image into parts for the container builder
+          sudo chown -R "$(id -u):$(id -g)" "$prepared" || true
+      - name: SHNGROOT directory
+        run: |
+          set -euo pipefail
+          prepared="$(cat ci-userland-path.txt)"
+          mkdir -p out/ipados18/ufs
+          python3 device/scripts/prepare-ipados18-ufs-layout.py \
+            --userland "${prepared}" \
+            --systemos "${prepared}/pong-ipados18-systemos.cdr" \
+            --volume-layout ci-volume-layout.json \
+            --output-dir out/ipados18/ufs
+      - name: userdata image
+        run: |
+          set -euo pipefail
+          prepared="$(cat ci-userland-path.txt)"
+          mkdir -p ci-products
+          python3 device/scripts/build-pong-userdata-image.py \
+            --layout out/ipados18/ufs/ufs-layout.json \
+            --header out/ipados18/ufs/shngroot-ipados18.bin \
+            --output out/ipados18/ufs/pong-ipados18-userdata.img \
+            --max-parts 4 --part-max-mib 8192 \
+            --delete-sources --delete-root "${prepared}" \
+            --json-out userdata-image.json
+          cp -f ci-volume-layout.json ci-products/ci-volume-layout.json
+          cp -f userdata-image.json ci-products/userdata-image.json
+          df -h
+      - uses: actions/upload-artifact@v4
+        with:
+          name: metal-userdata
+          retention-days: 30
+          if-no-files-found: error
+          path: |
+            ci-products/
+            ci-volume-layout.json
+            userdata-image.json
+            out/ipados18/ufs/pong-ipados18-userdata.img.part*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: metal-plugin
+          retention-days: 30
+          if-no-files-found: ignore
+          path: |
+            ${{ runner.temp }}/metal-plugin/
+            ${{ runner.temp }}/metal-bridge/build-report.json
+            ${{ runner.temp }}/turnip/build-report.json
