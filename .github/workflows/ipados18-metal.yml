@@ -82,6 +82,13 @@ jobs:
           tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/bison.tar.gz"
           (cd "$RUNNER_TEMP/bison-3.8.2" && ./configure --prefix="$RUNNER_TEMP/tools" --disable-nls >/dev/null 2>&1 && make -j4 >/dev/null 2>&1 && make install >/dev/null 2>&1)
           "$RUNNER_TEMP/tools/bin/bison" --version | head -1
+          # glslangValidator: needed by Mesa; download the official macOS universal release tarball
+          curl -sSfL https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-macos-universal-release.tar.gz -o "$RUNNER_TEMP/glslang.tar.gz"
+          mkdir -p "$RUNNER_TEMP/glslang-x" && tar -C "$RUNNER_TEMP/glslang-x" -xzf "$RUNNER_TEMP/glslang.tar.gz"
+          GV="$(find "$RUNNER_TEMP/glslang-x" -name glslangValidator -type f | head -1)"
+          echo "glslangValidator: $GV"; "$GV" --version | head -1
+          cp "$GV" "$RUNNER_TEMP/tools/bin/glslangValidator"
+          GD="$(dirname "$GV")"; for t in glslang glslangValidator glslangDefaultConfiguration.h; do [ -f "$GD/$t" ] && cp "$GD/$t" "$RUNNER_TEMP/tools/bin/"; done
           echo "PATH=$RUNNER_TEMP/tools/bin:$PATH" >> "$GITHUB_ENV"
           # Mesa needs bison; glslang for builtin shader tools (bottles usually available)
           # meson/ninja/mako/pyyaml/packaging in a venv for Turnip
