@@ -97,6 +97,10 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --upgrade pip
           "$RUNNER_TEMP/venv/bin/pip" install --quiet meson ninja mako pyyaml packaging
           "$RUNNER_TEMP/venv/bin/meson" --version
+          # llvm-as (for the Metal scanout converter shader -> AIR)
+          LLVM_AS="$(xcrun -f llvm-as 2>/dev/null || command -v llvm-as || true)"
+          echo "llvm-as: $LLVM_AS"
+          echo "PONG_LLVM_AS=$LLVM_AS" >> "$GITHUB_ENV"
           ok=1
           for t in hdiutil diskutil aea python3; do
             command -v "$t" >/dev/null || { echo "missing tool: $t"; ok=0; }
@@ -161,7 +165,7 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf "${RUNNER_TEMP}/turnip"
-          python3 device/scripts/build-pong-turnip.py \
+          python3 device/kits/PongPlatform24/build-support/merged-scripts/build-pong-turnip.py \
             --mesa "${RUNNER_TEMP}/pong-mesa" \
             --abi-directory device/drivers/PongAdreno/submit \
             --tools-directory "$RUNNER_TEMP/tools/bin" \
@@ -170,30 +174,12 @@ jobs:
             --guest-build 22H374 \
             --developer-dir "$(xcode-select -p)"
           ls -la "${RUNNER_TEMP}/turnip/src/freedreno/vulkan/"
-      - name: adapt bridge script for parity tree
-        run: |
-          set -euo pipefail
-          # The parity114 translator tree (624bab39 + parity patches) already carries the guest format /
-          # diagnostic/id APIs that NativeMetalObjects.rs calls; the legacy 0008-0019 patch block in
-          # build-pong-metal-bridge.py targets the older metal_level.rs layout and must be skipped.
-          python3 - <<'PYEOF'
-          from pathlib import Path
-          p = Path('device/scripts/build-pong-metal-bridge.py')
-          s = p.read_text()
-          if '.pong-parity.json' not in s:
-              start = s.index('policy=a.translator/')
-              end = s.index("minimum='18.0'")
-              s = s[:start] + "import json as _json\n_par = a.translator/'.pong-parity.json'\nif not _par.is_file():\n    raise SystemExit('expected a parity translator tree with .pong-parity.json at '+str(_par))\n" + s[end:]
-              p.write_text(s)
-              print('bridge script adapted for parity tree')
-          PYEOF
-          grep -n "pong-parity.json" device/scripts/build-pong-metal-bridge.py || true
       - name: build Metal bridge
         run: |
           set -euo pipefail
           exec > >(tee "$RUNNER_TEMP/bridge-step.log") 2>&1
           rm -rf "${RUNNER_TEMP}/metal-bridge"
-          python3 device/scripts/build-pong-metal-bridge.py \
+          python3 device/kits/PongPlatform24/build-support/merged-scripts/build-pong-metal-bridge.py \
             --translator "${RUNNER_TEMP}/pong-metal2vulkan" \
             --guest-build 22H374 \
             --output-dir "${RUNNER_TEMP}/metal-bridge" \
@@ -203,7 +189,7 @@ jobs:
           set -euo pipefail
           exec > >(tee "$RUNNER_TEMP/plugin-step.log") 2>&1
           rm -rf "${RUNNER_TEMP}/metal-plugin"
-          python3 device/scripts/build-pong-metal-plugin.py \
+          python3 device/kits/PongPlatform24/build-support/merged-scripts/build-pong-metal-plugin.py \
             --bridge-directory "${RUNNER_TEMP}/metal-bridge" \
             --guest-build 22H374 \
             --turnip-library "${RUNNER_TEMP}/turnip/src/freedreno/vulkan/libvulkan_freedreno.dylib" \
