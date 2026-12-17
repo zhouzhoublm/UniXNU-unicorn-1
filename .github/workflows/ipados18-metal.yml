@@ -145,10 +145,8 @@ jobs:
       - name: prepare metal2vulkan source
         run: |
           set -euo pipefail
-          # The translator base for the Pong bridge is 720ef1ce (it has crates/metal2vulkan-runtime/src/metal_level.rs,
-          # which build-pong-metal-bridge.py patches itself with 0008-0019).  624bab39 (parity114 pin) lacks that file.
           M2V_SRC="${RUNNER_TEMP}/metal2vulkan-src"
-          M2V_PIN=720ef1ce9ae2a2068999a8675717418b9416283e
+          M2V_PIN=624bab3918de5b978e1101517abca2b4fa426565
           git init -q "${M2V_SRC}"
           git -C "${M2V_SRC}" remote add origin https://github.com/steelbrain/metal2vulkan.git
           git -C "${M2V_SRC}" config core.compression 0
@@ -157,9 +155,8 @@ jobs:
           git -C "${M2V_SRC}" checkout -q FETCH_HEAD 2>/dev/null || true
           git -C "${M2V_SRC}" log -1 --oneline
           rm -rf "${RUNNER_TEMP}/pong-metal2vulkan"
-          mkdir -p "${RUNNER_TEMP}/pong-metal2vulkan"
-          git -C "${M2V_SRC}" archive ${M2V_PIN} | tar -x -C "${RUNNER_TEMP}/pong-metal2vulkan"
-          ls "${RUNNER_TEMP}/pong-metal2vulkan/crates/metal2vulkan-runtime/src/metal_level.rs"
+          python3 device/scripts/prepare-pong-metal-parity.py --repository "${M2V_SRC}" --out "${RUNNER_TEMP}/pong-metal2vulkan"
+          ls "${RUNNER_TEMP}/pong-metal2vulkan/.pong-parity.json"
       - name: build Turnip (Mesa freedreno Vulkan, Darwin)
         run: |
           set -euo pipefail
@@ -173,6 +170,24 @@ jobs:
             --guest-build 22H374 \
             --developer-dir "$(xcode-select -p)"
           ls -la "${RUNNER_TEMP}/turnip/src/freedreno/vulkan/"
+      - name: adapt bridge script for parity tree
+        run: |
+          set -euo pipefail
+          # The parity114 translator tree (624bab39 + parity patches) already carries the guest format /
+          # diagnostic/id APIs that NativeMetalObjects.rs calls; the legacy 0008-0019 patch block in
+          # build-pong-metal-bridge.py targets the older metal_level.rs layout and must be skipped.
+          python3 - <<'PYEOF'
+          from pathlib import Path
+          p = Path('device/scripts/build-pong-metal-bridge.py')
+          s = p.read_text()
+          if '.pong-parity.json' not in s:
+              start = s.index('policy=a.translator/')
+              end = s.index("minimum='18.0'")
+              s = s[:start] + "import json as _json\n_par = a.translator/'.pong-parity.json'\nif not _par.is_file():\n    raise SystemExit('expected a parity translator tree with .pong-parity.json at '+str(_par))\n" + s[end:]
+              p.write_text(s)
+              print('bridge script adapted for parity tree')
+          PYEOF
+          grep -n "pong-parity.json" device/scripts/build-pong-metal-bridge.py || true
       - name: build Metal bridge
         run: |
           set -euo pipefail
