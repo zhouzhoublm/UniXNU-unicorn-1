@@ -172,6 +172,7 @@ jobs:
       - name: build Metal bridge
         run: |
           set -euo pipefail
+          exec > >(tee "$RUNNER_TEMP/bridge-step.log") 2>&1
           rm -rf "${RUNNER_TEMP}/metal-bridge"
           python3 device/scripts/build-pong-metal-bridge.py \
             --translator "${RUNNER_TEMP}/pong-metal2vulkan" \
@@ -181,6 +182,7 @@ jobs:
       - name: build Metal plugin bundle
         run: |
           set -euo pipefail
+          exec > >(tee "$RUNNER_TEMP/plugin-step.log") 2>&1
           rm -rf "${RUNNER_TEMP}/metal-plugin"
           python3 device/scripts/build-pong-metal-plugin.py \
             --bridge-directory "${RUNNER_TEMP}/metal-bridge" \
@@ -229,7 +231,7 @@ jobs:
         run: |
           set +e
           mkdir -p diag
-          for f in "$RUNNER_TEMP/tools-step.log" "$RUNNER_TEMP/turnip/configure.log" "$RUNNER_TEMP/turnip/build.log" "$RUNNER_TEMP/metal-bridge/cargo-build.log" "$RUNNER_TEMP/metal-bridge/link.log" "$RUNNER_TEMP/metal-plugin/build-report.json"; do [ -f "$f" ] && cp "$f" diag/ 2>/dev/null; done
+          for f in "$RUNNER_TEMP/tools-step.log" "$RUNNER_TEMP/bridge-step.log" "$RUNNER_TEMP/plugin-step.log" "$RUNNER_TEMP/turnip/configure.log" "$RUNNER_TEMP/turnip/build.log" "$RUNNER_TEMP/metal-bridge/cargo-build.log" "$RUNNER_TEMP/metal-bridge/link.log" "$RUNNER_TEMP/metal-plugin/build-report.json"; do [ -f "$f" ] && cp "$f" diag/ 2>/dev/null; done
           ls -la diag || true
       - uses: actions/upload-artifact@v4
         if: always()
