@@ -76,6 +76,8 @@ jobs:
           export PATH="$HOME/.cargo/bin:$PATH"
           rustc --version; cargo --version
           rustup target add aarch64-apple-ios
+          # Mesa needs bison; glslang for builtin shader tools (bottles usually available)
+          brew install bison glslang || true
           # meson/ninja/mako/pyyaml/packaging in a venv for Turnip
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --upgrade pip
@@ -208,6 +210,20 @@ jobs:
           cp -f ci-volume-layout.json ci-products/ci-volume-layout.json
           cp -f userdata-image.json ci-products/userdata-image.json
           df -h
+      - name: diagnostics on failure
+        if: always()
+        run: |
+          set +e
+          mkdir -p diag
+          for f in "$RUNNER_TEMP/turnip/configure.log" "$RUNNER_TEMP/turnip/build.log" "$RUNNER_TEMP/metal-bridge/cargo-build.log" "$RUNNER_TEMP/metal-bridge/link.log" "$RUNNER_TEMP/metal-plugin/build-report.json"; do [ -f "$f" ] && cp "$f" diag/ 2>/dev/null; done
+          ls -la diag || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: metal-diag
+          retention-days: 7
+          if-no-files-found: ignore
+          path: diag/
       - uses: actions/upload-artifact@v4
         with:
           name: metal-userdata
