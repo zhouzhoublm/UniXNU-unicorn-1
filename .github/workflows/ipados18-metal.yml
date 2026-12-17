@@ -1,4 +1,4 @@
-name: ipados18-metal
+﻿name: ipados18-metal
 
 # Build the iPadOS 18 / 22H374 userland from the iPad IPSW, build the Pong
 # Adreno 730 Metal plugin bundle (Turnip + metal2vulkan bridge + plugin) on the
@@ -71,7 +71,6 @@ jobs:
           set -euo pipefail
           export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
           python3 -m pip install --quiet --break-system-packages pyhpke
-          brew install bison glslang lzfse dtc mtools nasm acpica || true
           curl -sSf https://sh.rustup.rs -o "$RUNNER_TEMP/rustup-init.sh"
           sh "$RUNNER_TEMP/rustup-init.sh" -y --profile minimal --default-toolchain stable
           export PATH="$HOME/.cargo/bin:$PATH"
@@ -148,7 +147,7 @@ jobs:
           python3 device/scripts/build-pong-turnip.py \
             --mesa "${RUNNER_TEMP}/pong-mesa" \
             --abi-directory device/drivers/PongAdreno/submit \
-            --tools-directory "$(dirname "$(command -v glslangValidator)")" \
+            --tools-directory "$(dirname "$(command -v glslangValidator || echo /usr/local/bin/glslangValidator)")" \
             --venv "${RUNNER_TEMP}/venv" \
             --output-dir "${RUNNER_TEMP}/turnip" \
             --guest-build 22H374 \
@@ -228,3 +227,4 @@ jobs:
             ${{ runner.temp }}/metal-plugin/
             ${{ runner.temp }}/metal-bridge/build-report.json
             ${{ runner.temp }}/turnip/build-report.json
+
