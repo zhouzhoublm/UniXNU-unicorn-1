@@ -233,6 +233,10 @@ jobs:
           mkdir -p diag
           for f in "$RUNNER_TEMP/tools-step.log" "$RUNNER_TEMP/bridge-step.log" "$RUNNER_TEMP/plugin-step.log" "$RUNNER_TEMP/turnip/configure.log" "$RUNNER_TEMP/turnip/build.log" "$RUNNER_TEMP/metal-bridge/cargo-build.log" "$RUNNER_TEMP/metal-bridge/link.log" "$RUNNER_TEMP/metal-plugin/build-report.json"; do [ -f "$f" ] && cp "$f" diag/ 2>/dev/null; done
           ls -la diag || true
+          ls -la "$RUNNER_TEMP" > diag/runner-temp.txt 2>&1 || true
+          ls -la "$RUNNER_TEMP/pong-metal2vulkan" > diag/m2v.txt 2>&1 || true
+          ls -R "$RUNNER_TEMP/pong-metal2vulkan/crates" 2>/dev/null | head -40 >> diag/m2v.txt || true
+          ls "$RUNNER_TEMP/pong-metal2vulkan/crates/metal2vulkan-runtime/src" 2>/dev/null | head -20 >> diag/m2v.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
