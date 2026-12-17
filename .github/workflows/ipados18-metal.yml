@@ -68,6 +68,7 @@ jobs:
           df -h
       - name: tools
         run: |
+          mkdir -p "$RUNNER_TEMP"; exec > >(tee "$RUNNER_TEMP/tools-step.log") 2>&1
           set -euo pipefail
           export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
           python3 -m pip install --quiet --break-system-packages pyhpke
@@ -228,7 +229,7 @@ jobs:
         run: |
           set +e
           mkdir -p diag
-          for f in "$RUNNER_TEMP/turnip/configure.log" "$RUNNER_TEMP/turnip/build.log" "$RUNNER_TEMP/metal-bridge/cargo-build.log" "$RUNNER_TEMP/metal-bridge/link.log" "$RUNNER_TEMP/metal-plugin/build-report.json"; do [ -f "$f" ] && cp "$f" diag/ 2>/dev/null; done
+          for f in "$RUNNER_TEMP/tools-step.log" "$RUNNER_TEMP/turnip/configure.log" "$RUNNER_TEMP/turnip/build.log" "$RUNNER_TEMP/metal-bridge/cargo-build.log" "$RUNNER_TEMP/metal-bridge/link.log" "$RUNNER_TEMP/metal-plugin/build-report.json"; do [ -f "$f" ] && cp "$f" diag/ 2>/dev/null; done
           ls -la diag || true
       - uses: actions/upload-artifact@v4
         if: always()
