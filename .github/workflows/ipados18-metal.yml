@@ -85,7 +85,7 @@ jobs:
           # glslangValidator: needed by Mesa; download the official macOS universal release tarball
           curl -sSfL https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-macos-universal-release.tar.gz -o "$RUNNER_TEMP/glslang.tar.gz"
           mkdir -p "$RUNNER_TEMP/glslang-x" && tar -C "$RUNNER_TEMP/glslang-x" -xzf "$RUNNER_TEMP/glslang.tar.gz"
-          GV="$(find "$RUNNER_TEMP/glslang-x" -name glslangValidator -type f | head -1)"
+          GV="$(find "$RUNNER_TEMP/glslang-x" -name glslangValidator -type f -print -quit)"
           echo "glslangValidator at $GV"; "$GV" --version >/dev/null 2>&1 || true; ls -la "$RUNNER_TEMP/tools/bin/"
           cp "$GV" "$RUNNER_TEMP/tools/bin/glslangValidator"
           GD="$(dirname "$GV")"; for t in glslang glslangValidator glslangDefaultConfiguration.h; do if [ -f "$GD/$t" ]; then cp "$GD/$t" "$RUNNER_TEMP/tools/bin/"; fi; done
@@ -167,7 +167,7 @@ jobs:
             --output-dir "${RUNNER_TEMP}/turnip" \
             --guest-build 22H374 \
             --developer-dir "$(xcode-select -p)"
-          ls -la "${RUNNER_TEMP}/turnip/src/freedreno/vulkan/" | head
+          ls -la "${RUNNER_TEMP}/turnip/src/freedreno/vulkan/"
       - name: build Metal bridge
         run: |
           set -euo pipefail
