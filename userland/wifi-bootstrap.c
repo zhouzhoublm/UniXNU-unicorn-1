@@ -134,7 +134,10 @@ static int publish_interface(void) {
  * marker SC explicitly handles; it still enumerates the real interfaces.
  */
 static int publish_namer_result(void) {
-    if(!if_nametoindex("en0"))return 1;
+    /* services106: publish the marker even without en0. SCNetworkInterfaceCopyAll
+     * (wifid, and through it SpringBoard's wifi_manager_open) blocks until one of
+     * the InterfaceNamer terminal markers appears. A board with no WLAN still
+     * needs the *TIMEOUT* fallback so that wait terminates. */
     mach_timespec_t deadline={5,0};
     kern_return_t waited=IOKitWaitQuiet(kIOMainPortDefault,&deadline);
     if(waited!=KERN_SUCCESS && waited!=kIOReturnTimeout) {
@@ -188,7 +191,14 @@ int main(int argc,char **argv) {
         }
         usleep(250000);
     }
-    if(!ready){fputs("Pong Wi-Fi bootstrap: real WLAN not registered; no power request\n",stderr);return 1;}
+    if(!ready) {
+        fputs("Pong Wi-Fi bootstrap: real WLAN not registered; no power request\n",stderr);
+        /* services106: still publish the InterfaceNamer terminal marker so
+         * SCNetworkInterfaceCopyAll in wifid (and SpringBoard behind it)
+         * does not block the whole UI on a missing WLAN. */
+        (void)publish_namer_result();
+        return 1;
+    }
 
     // InterfaceNamer/configd and wifid can wait for one another. Dispatch
     // the real interface arrival/configuration BEFORE MobileWiFi's sync
