@@ -104,7 +104,10 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install --quiet meson ninja mako pyyaml packaging
           "$RUNNER_TEMP/venv/bin/meson" --version
           # llvm-as (for the Metal scanout converter shader -> AIR)
-          LLVM_AS="$(xcrun -f llvm-as 2>/dev/null || command -v llvm-as || true)"
+          LLVM_AS=""
+          for cand in /usr/local/opt/llvm@18/bin/llvm-as /usr/local/opt/llvm/bin/llvm-as "$(xcrun -f llvm-as 2>/dev/null || true)" "$(command -v llvm-as 2>/dev/null || true)"; do
+            if [ -n "$cand" ] && [ -x "$cand" ]; then LLVM_AS="$cand"; break; fi
+          done
           echo "llvm-as: $LLVM_AS"
           echo "PONG_LLVM_AS=$LLVM_AS" >> "$GITHUB_ENV"
           ok=1
