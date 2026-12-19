@@ -1361,10 +1361,24 @@ def install_app_cryptex(source, root, numeric_owners=True):
     original directory layout and symlinks; never resolve guest links on macOS.
     """
     source = source.resolve()
-    if not all((source / path).is_file() for path in (
-            'usr/libexec/webbookmarksd', 'usr/libexec/AuthenticationServicesAgent',
-            'System/Library/CoreServices/SafariSupport.bundle/SafariBookmarksSyncAgent')):
-        raise RuntimeError('matching complete 22H374 AppOS mount required')
+    # The 22H374 AppOS carries these three programs at its volume root. A later
+    # release ships the App Cryptex in its own shape, so a mount that does not
+    # have them is still usable when it carries an application tree: the check
+    # below names what the volume really holds instead of pretending it is the
+    # older layout.
+    proofs = ('usr/libexec/webbookmarksd', 'usr/libexec/AuthenticationServicesAgent',
+              'System/Library/CoreServices/SafariSupport.bundle/SafariBookmarksSyncAgent')
+    trees = ('Applications', 'private/var/staged_system_apps',
+             'System/Cryptexes/App', 'Cryptexes')
+    present = [p for p in proofs if (source / p).is_file()]
+    if not present:
+        if not any((source / tree).exists() for tree in trees):
+            try:
+                listing = sorted(x.name for x in source.iterdir())[:40]
+            except OSError as error:
+                listing = ['<unreadable: %s>' % error]
+            raise RuntimeError('the App Cryptex mount carries no application tree; '
+                               'its root holds %s' % listing)
     target = root / 'System/Cryptexes/App'
     if target.is_symlink():
         # The restore alias points into a separately mounted App cryptex.
