@@ -249,3 +249,51 @@ Diagnostic channel that works: the `metal-diag` artifact (tens of KB) with
 workflow. The GitHub job-log endpoint has been returning 401 for these runs.
 
 Run 50541000318 is the first with the sudo env carried through.
+
+## 2026-12-20 06:10 鈥?run 50541000318: the whole iPhone 24A446 image chain is green
+
+**The first fully successful run.** All 19 steps green, from the iPhone restore to
+a flashable userdata image:
+
+| step | result |
+| --- | --- |
+| 6  prepared userland from the IPSW | 鉁?(24A446 OS + SystemOS + AppOS + Data, 9 min) |
+| 7  prepare mesa source | 鉁?|
+| 8  prepare metal2vulkan source | 鉁?|
+| 9  build Turnip | 鉁?(Mesa freedreno Vulkan, Darwin) |
+| 10 build Metal bridge | 鉁?|
+| 11 build Metal plugin bundle | 鉁?(`guest: 24A446`, device_extent 600, clients `*`) |
+| 12 inject Metal plugin into prepared OS (refresh_metal) | 鉁?|
+| 13 wifi bootstrap runtime + board services policy | 鉁?|
+| 14 SHNGROOT directory | 鉁?|
+| 15 userdata image | 鉁?|
+| 17-19 upload artifacts | 鉁?|
+
+Artifacts:
+
+- `metal-userdata` 11 243 662 605 bytes (artifact 17333166811)
+- `metal-plugin` 13 330 171 bytes (artifact 17333172371)
+- `metal-diag` 26 084 bytes (artifact 17332408378)
+
+What unblocked step 12 was the same sudo environment rule as before: the workflow
+calls `refresh_metal` and `board_services18` through `sudo -n`, so those two calls
+now use `sudo -n env PONG_SOURCE_BUILD="$EXPECT_BUILD" PONG_SOURCE_VERSION="$EXPECT_VERSION" python3 鈥.
+`scripts/prepare-ipados18-ufs-layout.py` had the same hard-coded `state['build'] != '22H374'`
+gate and now takes `PONG_SOURCE_BUILD`.
+
+So on the iPhone side the userland half is done. What remains is the kernel half:
+
+1. the xnu 12377.121.6 source (the local `build/unicorn/tree/.cache/xnu-work` is
+   at `xnu-11417.140.69`, the 22H374 xnu) + the four 12377 patches in the
+   `ipados-27.0.1-24A446` profile (boot-progress, darwin26-syscalls, darwin26-kpi,
+   darwin26-shared-region);
+2. the iOS 27 prelink: `kernelcache_sha256`, slide `-0x1000000`, the AMFI
+   `early_security_init` wrapper, fileset reference build (iPhone fileset has no
+   `com.apple.iokit.IOHIDEventDriver`), and the board patches this port already
+   uses (volume UUID constants, `PongUfsBlock::start` raw-APFS Data gate);
+3. the 34 dyld shared-cache fingerprints in `userland/ui_compat18.c` re-derived
+   against the 24A446 cache 鈥?the userland builds and runs, but those hook
+   addresses are still the 22H374 ones.
+
+The 11.2 GB `metal-userdata` artifact is downloading (proxy is currently down; a
+resumable loop with direct fallback is running at ~1 MB/s).
