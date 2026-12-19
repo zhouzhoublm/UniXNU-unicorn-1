@@ -21,6 +21,7 @@ slowest part of the run.
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import struct
 import sys
