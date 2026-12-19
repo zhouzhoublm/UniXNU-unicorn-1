@@ -297,3 +297,48 @@ So on the iPhone side the userland half is done. What remains is the kernel half
 
 The 11.2 GB `metal-userdata` artifact is downloading (proxy is currently down; a
 resumable loop with direct fallback is running at ~1 MB/s).
+
+## 2026-12-20 06:40 鈥?overnight: the 12377 kernel rebase starts
+
+The userland half is done (run 50541000318). Overnight work turns to the kernel.
+
+**Sources.** `xnu-12377.121.6` shallow clone: commit `ac9718fb1af618d5ce8678d0dc6e8a58f252216f`,
+matching the profile's `xnu_revision`. The 27-era refer pins (all verified against the profile):
+libplatform-375.120.2 `b7ed7cf5鈥, libdispatch-1542.100.32 `701f4d1a鈥,
+AvailabilityVersions-157.2 `149b1777鈥, IOStorageFamily-337.100.1 `7edb88fb鈥,
+IOHIDFamily-2238.120.5 `e31e90a2鈥, libpthread-539.100.4 `1f4f5265鈥.
+
+**Patch series rebase.** The unicorn 32-patch series (`patches/xnu-ipados18/series`) was written
+for xnu-11417. Against 12377:
+
+- `git apply --check`: 9 apply, 23 fail (the big `0001-pong-darwin24.patch` fails, cascading).
+- `patch -p1 --fuzz=3`: **30 of 31 apply** (0001 itself included), leaving 6 reject files:
+  `bsd/kern/mach_loader.c`, `osfmk/vm/vm_shared_region.c`, `osfmk/conf/files.arm64`,
+  `osfmk/arm/pmap/pmap.c`, `makedefs/MakeInc.def`, `osfmk/arm64/arm_vm_init.c` (0247).
+- All six were rebased by hand on the new context: 12377 turned the two
+  `vm_map_set_page_shift(map, SIXTEENK_PAGE_SHIFT)` calls into a local `vm_map_pageshift`
+  variable (so the `!APPLE_ARM64_ARCH_FAMILY && !__ARM_16K_PG__` 4K branch had to move to that
+  variable); `sart_bootstrap()` lost its `XNU_MONITOR_ANS2_SART` guard and `uat_bootstrap()`
+  was removed; `SUPPORTED_ARM64_MACHINE_CONFIGS` gained T6050/T8142; `INCFLAGS_SDK` gained
+  `-I鈥?include/iBoot`; the `amcc_rorgn*` set is now five files (sptm, ppl, ppl_amcc, common,
+  pv_ctrr) and all five get the `apple_amcc` tag; the 0247 stage-8/9 breadcrumbs go around the
+  new `pong_ram_init(args)` call site.
+- Result: a single combined patch (125 files, 13435 insertions), `xnu-12377-pong-combined.patch`.
+
+**Build setup** in `UniXNU-unicorn-27/` (a copy of the device repo): feeds.toml re-pinned,
+`refer/ipados18/*` symlinks replaced, `patches/xnu-ipados18` swapped for the combined patch,
+tree at `build/unicorn12377/tree`, 22H374 `.config` and `hardware.dtb` reused as inputs.
+
+**Where it stops today**: `make installhdrs` (the kernel's export-headers phase) fails in
+`iokit/DriverKit` 鈥?`IIG` is empty in make's environment (the device build script filters
+every `XNU_*`/`UNIXNU_*` variable out of the environment, `XNU_TOOLCHAIN_BIN` included, so
+`xcrun -find iig` answers nothing and the `%.h : %.iig` rule runs `--def 鈥 鈫?"def: not found").
+Exporting `IIG=/opt/unixnu-linux/XcodeDefault.xctoolchain/usr/bin/iig` makes iig actually run,
+and then the iig-generated DriverKit headers (`class IOMemoryMap : public OSObject, public
+IOMemoryMapInterface`) collide with the kernel's own `IOKit/IOMemoryDescriptor.h` classes
+(redefinition, `override` without a base, `OSClassLoadInformation` unknown). The 11417 build
+worked around this with the "dkfix" in `scripts/rebuild-kernel5.sh` (a kernel-compatible
+`DriverKit/OSObject.h` stub + `OSMetaClass.h` + copying the exported `.iig.cpp`), so the
+next step is to reproduce that workaround form for 12377.
+
+Everything above is saved under `/root/12s-ios/{xnu-12377,xnu-12377-fuzz,xnu-12377-pong-combined.patch,refer27,UniXNU-unicorn-27,build/unicorn12377}`.
