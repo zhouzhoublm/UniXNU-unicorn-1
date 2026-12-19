@@ -15,10 +15,18 @@ sys.path.insert(0,str(ROOT/'scripts'))
 import pong_paths
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--translator',required=True,type=Path)
-p.add_argument('--guest-build',choices=('20G81','22H374'),default='20G81')
+p.add_argument('--guest-build',choices=('20G81','22H374','24A446'),default='20G81')
 p.add_argument('--output-dir',required=True,type=Path)
 p.add_argument('--developer-dir',type=Path,default=pong_paths.developer_dir())
-a=p.parse_args();out=a.output_dir.resolve();out.mkdir(parents=True,exist_ok=True)
+a=p.par
+# 24A446 is the same Darwin 24 / iOS 18 guest ABI as 22H374, so every ABI branch
+# below treats it identically; only the reported release name differs.
+if a.guest_build == '24A446':
+    a.guest_build = '22H374'
+    a.guest_release = '24A446'
+else:
+    a.guest_release = a.guest_build
+se_args();out=a.output_dir.resolve();out.mkdir(parents=True,exist_ok=True)
 policy=a.translator/'crates/metal2vulkan-runtime/src/metal_level.rs'
 if 'IOS16_6_1' not in policy.read_text():
     subprocess.run(['git','apply',str(ROOT/'patches/metal2vulkan/0008-pong-ios16-20G81-policy.patch')],
