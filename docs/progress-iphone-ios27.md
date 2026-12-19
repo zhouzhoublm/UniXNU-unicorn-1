@@ -101,3 +101,44 @@ crash. Touch is still absent: the board's panel uses a FocalTech FTS controller
 (`dts/unicorn.dts` `unicorn-touch`, currently `status = "disabled"`) and only the
 Goodix driver exists, so `pong_goodix` logs `clocks stay off` / `no valid
 firmware version` and backboardd reports `real touch device unavailable`.
+
+## 2026-12-20 00:05 鈥?the 24A446 SystemOS does not fit the 5 GiB volume
+
+Run 50505991418 got past the release gates and died inside the SystemOS copy:
+
+```
+ditto: .../systemos-build-mount/System/Library/Accounts/.../Info.plist: No space left on device
+```
+
+The generated SystemOS volume is a fixed 5 GiB (`SYSTEMOS_MIB = 5242880`), which
+is what 22H374 needs. A 24A446 SystemOS is larger, so the volume now comes from
+`PONG_SYSTEMOS_MIB` (workflow input `systemos_mib`, default 5242880). Run
+50508312692 uses 8 GiB (8388608). The board's UFS window for SystemOS is derived
+from this image by `scripts/prepare-ipados18-ufs-layout.py`, so the layout grows
+with it; the `userdata` partition (469749720 sectors) has room.
+
+### Next design decision: derive the dyld addresses inside CI
+
+`userland/ui_compat18.c` and the other `*18.c` adapters locate their hook points
+by 22H374 dyld shared-cache fingerprint 鈥?an image UUID plus an address plus the
+instructions expected there. Those 34 sites cannot be edited by hand for a new
+build, and the 24A446 shared cache is 4.8 GiB, which is not something to move
+across the link twice.
+
+The plan is a step that runs on the runner, where the 24A446 OS image already is:
+
+1. extract `System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e*` from the
+   prepared OS image (the same mount the userland chain already attaches);
+2. parse the main cache's `image_info` array (offset `0x298` in the 22H374 cache) and
+   each subcache's `dyld_cache_header` (`sharedRegionStart` at `0xe0`) to turn an
+   unslid address into a (file, offset);
+3. for each site in `userland/22h374-sites.json` (to be generated from the current
+   sources), search the new build for the *same* symbol: image path, nearest export
+   name, and the instruction sequence;
+4. emit `userland/24a446-sites.json` with the new UUID/address/expected words.
+
+That keeps the port release-shaped: the C sources include a generated header, and a
+new build only needs a new JSON, not another hand relocation pass.
+
+The 22H374 鈫?24A446 delta for the sites themselves is not yet measured; step 3 is
+what measures it.
