@@ -2,6 +2,11 @@
 """Copy original 22H374 files into an ordinary, unsealed APFS SystemOS volume."""
 import argparse,json,os,plistlib,stat,subprocess
 from pathlib import Path
+import os
+
+# The OS build this volume builder accepts; the board's OS profile overrides it.
+SOURCE_BUILD = os.environ.get('PONG_SOURCE_BUILD', '22H374')
+
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--source',type=Path,required=True)
 p.add_argument('--image',type=Path,required=True)
@@ -11,7 +16,7 @@ p.add_argument('--materialize-existing',action='store_true',help='expand compres
 a=p.parse_args()
 if os.geteuid()!=0:raise SystemExit('Run with system authentication to preserve original file ownership')
 version=plistlib.loads((a.source/'System/Library/CoreServices/SystemVersion.plist').read_bytes())
-if version.get('ProductBuildVersion')!='22H374':raise SystemExit('The source must be the original 22H374 SystemOS mount')
+if version.get('ProductBuildVersion')!=SOURCE_BUILD:raise SystemExit('The SystemOS source is build %r, not the expected %s' % (version.get('ProductBuildVersion'), SOURCE_BUILD))
 if not a.image.is_file():raise SystemExit('Supply an existing ordinary APFS image')
 if a.materialize_existing:
  if a.image.resolve()!=a.output.resolve():raise SystemExit('Existing-volume mode requires --image and --output to name the same raw image')
@@ -41,7 +46,7 @@ try:
    for name in files:
     target=Path(directory)/name;metadata=target.lstat()
     if stat.S_ISREG(metadata.st_mode) and metadata.st_flags&stat.UF_COMPRESSED:pending.append(target)
-  print(f'Materializing {len(pending)} compressed SystemOS files from the original 22H374 mount',flush=True)
+  print(f'Materializing {len(pending)} compressed SystemOS files from the original {SOURCE_BUILD} mount',flush=True)
   for index,target in enumerate(pending,1):
    source=a.source/target.relative_to(a.mountpoint)
    run(options+[source,target])
@@ -66,7 +71,7 @@ try:
    if not stat.S_ISLNK(original.st_mode):os.chmod(target,stat.S_IMODE(original.st_mode))
  print(f'Original ownership restored on {changed} entries',flush=True)
  info=plistlib.loads(run(['diskutil','info','-plist',dev],capture_output=True).stdout)
- record=dict(build='22H374',source=str(a.source),image=str(a.image),volume_uuid=info['VolumeUUID'],volume_name=info.get('VolumeName'),volume_bytes=info.get('TotalSize'),operation='copy original files to ordinary APFS without filesystem compression; no binary patches',image_verification='skipped by request')
+ record=dict(build=SOURCE_BUILD,source=str(a.source),image=str(a.image),volume_uuid=info['VolumeUUID'],volume_name=info.get('VolumeName'),volume_bytes=info.get('TotalSize'),operation='copy original files to ordinary APFS without filesystem compression; no binary patches',image_verification='skipped by request')
  record['ownership_repaired_entries']=changed;record['source_ownership_enabled']=True;record['destination_ownership_enabled']=True
  if a.materialize_existing:record['materialized_files']=len(pending)
 finally:run(['hdiutil','detach',dev])
