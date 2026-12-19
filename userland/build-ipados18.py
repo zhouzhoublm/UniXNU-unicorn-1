@@ -28,6 +28,12 @@ import sys
 VERIFY_IMAGES = False
 BUILD_PLAN_FORMAT = 'pong-userland-22H374-v1'
 
+# The OS release this adapter is built against. The port itself is release-shaped:
+# 22H374 is the default so the existing iPadOS recipe keeps working, and a board
+# building a different restore sets these two variables from its OS profile.
+SOURCE_VERSION = os.environ.get('PONG_SOURCE_VERSION', '18.7.10')
+SOURCE_BUILD = os.environ.get('PONG_SOURCE_BUILD', '22H374')
+
 PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT / 'tools/apfs'))
 import apfs
@@ -218,7 +224,7 @@ def adapt_launchd18(source, destination, out):
     run(['codesign', '--force', '--sign', '-', '--pagesize', '4096',
          '--preserve-metadata=identifier,entitlements,flags,runtime', destination])
     os.chmod(destination, 0o755)
-    dump(out / 'launchd-config-update.json', dict(build='22H374',
+    dump(out / 'launchd-config-update.json', dict(build=SOURCE_BUILD,
          section='__TEXT,__config', changed_tasks=['launchd_cache_loader', 'usermanagerd'],
          PerformInRestore=True, executable_instructions_changed=False,
          cache_policy='launchd_unsecure_cache=1 development boot argument',
@@ -385,7 +391,7 @@ def runtime_namespace(root):
     if any(x.name not in ('PongAudio.plugin', 'PongAudio.driver') for x in empty_hal.iterdir()):
         raise RuntimeError('unexpected board HAL in Pong output-only view')
     os.chown(empty_hal, 0, 0); os.chmod(empty_hal, 0o755)
-    return dict(build='22H374', expected_mounts={
+    return dict(build=SOURCE_BUILD, expected_mounts={
         'SystemOS': {'path': '/private/preboot', 'readonly': True},
         'Data': {'path': '/private/var', 'readonly': False}},
         os_aliases={'/' + p: t for p, t in aliases.items()}, changed=changed,
@@ -707,7 +713,7 @@ def phone_wallpaper_resources(source_root, destination_root):
         if os.geteuid()==0:os.chown(item,0,0)
     return dict(restored_files=copied, restored_phone_catalogs=wrappers, phone_variants=variants,
                 panel_pixels=[1080,2412], logical_points=[360,804], scale=3,
-                source_build='22H374', source_artwork_preserved=True,
+                source_build=SOURCE_BUILD, source_artwork_preserved=True,
                 collection_ids=sorted(available_collections),
                 default_configuration=wallpaper_default_configuration(destination_root),
                 selection='native product filter; installed catalog IDs and existing paths retained')
@@ -767,8 +773,8 @@ def data_seed(image, root, overlay, out):
         value = plistlib.loads(target.read_bytes()) if target.exists() else {}
         value.update(source)
         if name == 'com.apple.migration.plist':
-            value['LastSystemVersion'] = '22H374'
-            value['DMLastMigrationResults']['buildVersion'] = '22H374'
+            value['LastSystemVersion'] = SOURCE_BUILD
+            value['DMLastMigrationResults']['buildVersion'] = SOURCE_BUILD
         if name == 'com.apple.purplebuddy.plist':
             value.pop('SetupState', None)
             value.update(SetupDone=True, SetupFinishedAllSteps=True, SetupVersion=11,
@@ -800,8 +806,8 @@ def data_seed(image, root, overlay, out):
     metadata[link] = [stat.S_IFLNK | 0o755, 0, 0]
     for rel in ('db/diagnostics/.migrated', 'db/diagnostics/timesync/.migrated', 'db/uuidtext/.migrated'):
         (data / rel).touch(); metadata[rel] = [stat.S_IFREG | 0o644, 272, 272]
-    (data / '.pong-data-22H374').write_text('Pong development Data seed for 18.7.10 / 22H374\n')
-    metadata['.pong-data-22H374'] = [stat.S_IFREG | 0o644, 0, 0]
+    (data / ('.pong-data-' + SOURCE_BUILD)).write_text('Pong development Data seed for 18.7.10 / 22H374\n')
+    metadata['.pong-data-' + SOURCE_BUILD] = [stat.S_IFREG | 0o644, 0, 0]
     for rel, (mode, _, _) in metadata.items():
         if not stat.S_ISLNK(mode): os.chmod(data / rel, mode & 0o7777)
     dump(out / 'data-metadata.json', metadata)
@@ -832,7 +838,8 @@ def compile_init(out, developer, destination):
     cmd = ['xcrun', '--sdk', 'iphoneos', 'clang', '-target', 'arm64-apple-ios18.0',
            '-isysroot', sdk, '-Os', '-static', '-nostdlib', '-ffreestanding',
            '-fno-stack-protector', '-fno-stack-check', '-fno-builtin', '-Wall', '-Wextra', '-Werror',
-           '-I' + str(PROJECT / 'userland/libmini'), '-DPONG_SYSTEM_VERSION="18.7.10"', '-DPONG_SYSTEM_BUILD="22H374"',
+           '-I' + str(PROJECT / 'userland/libmini'), '-DPONG_SYSTEM_VERSION="%s"' % SOURCE_VERSION,
+           '-DPONG_SYSTEM_BUILD="%s"' % SOURCE_BUILD,
            '-DPONG_NATIVE_APFS18=1',
            '-DPONG_UI_LIBRARY_PATH="/pong/libpong-ui18.dylib"',
            '-DPONG_UI_EXTRA_PROCESSES=" usermanagerd lsd installd pkd runningboardd PosterBoard"', '-Wl,-e,_start',
@@ -1065,10 +1072,10 @@ def prepare(a):
     out = a.out.resolve(); out.mkdir(parents=True, exist_ok=True)
     root, cryptex = a.os_root.resolve(), a.system_cryptex.resolve()
     version = plistlib.loads((root / 'System/Library/CoreServices/SystemVersion.plist').read_bytes())
-    if (version['ProductVersion'], version['ProductBuildVersion']) != ('18.7.10', '22H374'):
+    if (version['ProductVersion'], version['ProductBuildVersion']) != (SOURCE_VERSION, SOURCE_BUILD):
         raise RuntimeError('this adapter requires the actual 18.7.10 / 22H374 root')
     cv = plistlib.loads((cryptex / 'System/Library/CoreServices/SystemVersion.plist').read_bytes())
-    if (cv['ProductVersion'], cv['ProductBuildVersion']) != ('18.7.10', '22H374'):
+    if (cv['ProductVersion'], cv['ProductBuildVersion']) != (SOURCE_VERSION, SOURCE_BUILD):
         raise RuntimeError('SystemCryptex must also be 18.7.10 / 22H374; refusing mixed builds')
     overlay = out / 'overlay'
     (overlay / 'pong/etc').mkdir(parents=True, exist_ok=True)
@@ -1091,7 +1098,7 @@ def prepare(a):
     dump(out/'data-metadata.json',metadata)
     links = cryptex_link_plan(root, cryptex)
     install_cryptex_links(overlay, links)
-    dump(out / 'cryptex-links.json', dict(build='22H374', links=links,
+    dump(out / 'cryptex-links.json', dict(build=SOURCE_BUILD, links=links,
          count=len(links), existing_OS_files_preserved=True))
     required = ['sbin/launchd', 'usr/lib/dyld', 'System/Library/CoreServices/SystemVersion.plist']
     hashes = {p: file_sha(root / p) for p in required}
@@ -1228,20 +1235,20 @@ def refresh_cryptex(a):
     if os.geteuid() != 0: raise RuntimeError('refresh_cryptex requires system authentication')
     out = a.out.resolve()
     version = plistlib.loads((a.system_cryptex / 'System/Library/CoreServices/SystemVersion.plist').read_bytes())
-    if version.get('ProductBuildVersion') != '22H374': raise RuntimeError('matching 22H374 SystemOS required')
+    if version.get('ProductBuildVersion') != SOURCE_BUILD: raise RuntimeError('matching 22H374 SystemOS required')
     plan = json.loads((out / 'build-plan.json').read_text())
     image = os_copy(out)
     if image.is_symlink() or image.samefile(plan['os_source']): raise RuntimeError('prepared OS copy required')
     root = out / 'system-mount'; device = attach(image, root)
     try:
         version = plistlib.loads((root / 'System/Library/CoreServices/SystemVersion.plist').read_bytes())
-        if version.get('ProductBuildVersion') != '22H374': raise RuntimeError('matching 22H374 OS required')
+        if version.get('ProductBuildVersion') != SOURCE_BUILD: raise RuntimeError('matching 22H374 OS required')
         namespace = runtime_namespace(root)
         links = cryptex_link_plan(root, a.system_cryptex)
         install_cryptex_links(root, links, numeric_owners=True)
     finally:
         run(['hdiutil', 'detach', device])
-    dump(out / 'cryptex-links-update.json', dict(build='22H374', count=len(links),
+    dump(out / 'cryptex-links-update.json', dict(build=SOURCE_BUILD, count=len(links),
         links=links, existing_OS_files_preserved=True, data_modified=False,
         image_verification='skipped by request'))
     dump(out / 'runtime-namespace.json', namespace)
@@ -1285,7 +1292,7 @@ def rebuild_data(a):
     finally:
         run(['hdiutil', 'detach', device])
     os.replace(candidate, target)
-    dump(out / 'data-rebuild.json', dict(build='22H374', source=str(source),
+    dump(out / 'data-rebuild.json', dict(build=SOURCE_BUILD, source=str(source),
         target=str(target), bytes=target.stat().st_size,
         seed='original APFS template plus prepared 22H374 Data files',
         image_verification='skipped by request', phone_written=False))
@@ -1303,7 +1310,7 @@ def reset_data(a):
     if os.geteuid() != 0: raise RuntimeError('reset_data requires system authentication')
     out = a.out.resolve()
     plan = json.loads((out / 'build-plan.json').read_text())
-    if plan['version'].get('ProductBuildVersion') != '22H374':
+    if plan['version'].get('ProductBuildVersion') != SOURCE_BUILD:
         raise RuntimeError('matching 22H374 prepared Data required')
     target = out / 'pong-ipados18-data.cdr'
     original = Path(plan['data_source']).resolve()
@@ -1319,7 +1326,7 @@ def reset_data(a):
     if os.path.ismount(out / 'data-mount'): raise RuntimeError('detach local Data before resetting it')
     target.unlink(missing_ok=True)
     rebuild_data(a)
-    dump(out / 'data-reset.json', dict(build='22H374', target=str(target), bytes=size,
+    dump(out / 'data-reset.json', dict(build=SOURCE_BUILD, target=str(target), bytes=size,
         operation='explicit local Data reset from original empty APFS template',
         seed='prepared 22H374 files and current directory ownership policy',
         image_verification='skipped by request', phone_written=False))
@@ -1384,7 +1391,7 @@ def refresh_jobs(a):
     if a.app_cryptex is None and previous_app and previous_app != 'not supplied':
         a.app_cryptex = Path(previous_app)
     version = plistlib.loads((a.os_root / 'System/Library/CoreServices/SystemVersion.plist').read_bytes())
-    if version.get('ProductBuildVersion') != '22H374': raise RuntimeError('22H374 source jobs required')
+    if version.get('ProductBuildVersion') != SOURCE_BUILD: raise RuntimeError('22H374 source jobs required')
     counts = jobs(a.os_root, a.system_cryptex, out / 'overlay', out, a.app_cryptex)
     adapt_launchd18(a.os_root / 'sbin/launchd', out / 'launchd.ios', out)
     image = os_copy(out)
@@ -1420,7 +1427,7 @@ def refresh_jobs(a):
         os.chown(executable, 0, 0); os.chmod(executable, 0o755)
     finally:
         run(['hdiutil', 'detach', device])
-    dump(out / 'jobs-update.json', dict(build='22H374', counts=counts, data_modified=False,
+    dump(out / 'jobs-update.json', dict(build=SOURCE_BUILD, counts=counts, data_modified=False,
          app_cryptex=str(a.app_cryptex) if a.app_cryptex else None,
          operation='Pong non-Exclaves jobs and native Version 7 service cache', image_verification='skipped by request'))
     if a.app_cryptex:
@@ -1479,7 +1486,7 @@ def stage_preinstalled_assets(plan, destination_root):
     manifest = destination_root / 'pong/etc/preinstalled-assets.skel'
     manifest.parent.mkdir(parents=True, exist_ok=True)
     manifest.write_text(skeleton); os.chown(manifest, 0, 0); os.chmod(manifest, 0o644)
-    return dict(build='22H374', entries=len(records), bytes=total,
+    return dict(build=SOURCE_BUILD, entries=len(records), bytes=total,
                 destination='/private/var/' + base, overwrite_existing=False,
                 metadata_source='original APFS inode owners and modes',
                 image_verification='skipped by request')
@@ -1491,7 +1498,7 @@ def refresh_ui(a):
     out, runtime = a.out.resolve(), a.runtime.resolve()
     plan = json.loads((out / 'build-plan.json').read_text())
     info = json.loads((runtime / 'helper.json').read_text())
-    if plan['version'].get('ProductBuildVersion') != '22H374' or info['ui_library_runtime'] != '/pong/libpong-ui18.dylib':
+    if plan['version'].get('ProductBuildVersion') != SOURCE_BUILD or info['ui_library_runtime'] != '/pong/libpong-ui18.dylib':
         raise RuntimeError('matching 22H374 UI runtime required')
     image = os_copy(out)
     if image.is_symlink() or image.samefile(plan['os_source']): raise RuntimeError('prepared OS copy required')
@@ -1525,7 +1532,7 @@ def refresh_ui(a):
                 os.chown(item,0,0);os.chmod(item,0o755 if item.is_dir() or item.name=='PongAudio' else 0o644)
     finally:
         run(['hdiutil', 'detach', device])
-    dump(runtime / 'os-ui-update.json', dict(build='22H374', os_image=str(image),
+    dump(runtime / 'os-ui-update.json', dict(build=SOURCE_BUILD, os_image=str(image),
          ui_library='/pong/libpong-ui18.dylib', data_modified=False,
          audio_hal_exposed=a.enable_audio_hal, audio_hal_format='AudioServerPlugIn .driver / MH_BUNDLE',
          hal_factory_requires_physical_ready=False,
@@ -1539,7 +1546,7 @@ def refresh_runtime(a):
     if os.geteuid() != 0: raise RuntimeError('refresh_runtime requires system authentication')
     out, runtime = a.out.resolve(), a.runtime.resolve()
     plan = json.loads((out / 'build-plan.json').read_text())
-    if plan['version'].get('ProductBuildVersion') != '22H374': raise RuntimeError('22H374 prepared OS required')
+    if plan['version'].get('ProductBuildVersion') != SOURCE_BUILD: raise RuntimeError('22H374 prepared OS required')
     info = json.loads((runtime / 'helper.json').read_text())
     if (info['runtime_path'], info['ui_library_runtime']) != ('/pong/init', '/pong/libpong-ui18.dylib'):
         raise RuntimeError('Build the matching OS runtime first')
@@ -1603,7 +1610,7 @@ def refresh_runtime(a):
         os.chown(root / 'sbin/launchd', 0, 0); os.chmod(root / 'sbin/launchd', 0o755)
     finally:
         run(['hdiutil', 'detach', device])
-    dump(runtime / 'os-runtime-update.json', dict(build='22H374', os_image=str(image),
+    dump(runtime / 'os-runtime-update.json', dict(build=SOURCE_BUILD, os_image=str(image),
          helper='/pong/init', ui_library='/pong/libpong-ui18.dylib', data_modified=False,
          audio_hal_exposed=a.enable_audio_hal, audio_hal_format='AudioServerPlugIn .driver / MH_BUNDLE',
          hal_factory_requires_physical_ready=False, hal_device_requires_physical_ready=True,
@@ -1615,7 +1622,7 @@ def refresh_metal(a):
     if os.geteuid() != 0: raise RuntimeError('refresh_metal requires system authentication')
     out, runtime = a.out.resolve(), a.runtime.resolve()
     report = json.loads((runtime / 'build-report.json').read_text())
-    if report.get('guest') != '22H374': raise RuntimeError('Build a 22H374 Metal plugin first')
+    if report.get('guest') != SOURCE_BUILD: raise RuntimeError('Build a 22H374 Metal plugin first')
     bundle = runtime / 'PongAdrenoMetal.bundle'
     info = plistlib.loads((bundle / 'Info.plist').read_bytes())
     if info.get('CFBundleIdentifier') != 'dev.unixnu.pong.Metal': raise RuntimeError('Unexpected Metal bundle')
@@ -1640,7 +1647,7 @@ def refresh_metal(a):
             os.chmod(path, 0o755 if path.is_dir() or path.name != 'Info.plist' else 0o644)
     finally:
         run(['hdiutil', 'detach', device])
-    dump(runtime / 'os-metal-update.json', dict(build='22H374',
+    dump(runtime / 'os-metal-update.json', dict(build=SOURCE_BUILD,
          path='/System/Library/Extensions/PongAdrenoMetal.bundle', data_modified=False,
          publication='real CP/fence and runtime ABI prerequisites; stock discovery',
          hardware_acceleration_confirmed=False, image_verification='skipped by request'))
@@ -1658,7 +1665,7 @@ def finish(a):
         if tracked:
             files['pong-ipados18-system.cdr'] = dict(path=tracked['image'],
                 bytes=tracked['logical_bytes'], storage='sparsebundle; raw cdr retained as earlier base')
-        result=dict(build='22H374', data_backend='ufs', image_verification='skipped by request',
+        result=dict(build=SOURCE_BUILD, data_backend='ufs', image_verification='skipped by request',
                     device_boot_verified=False, static_init_signature=plan.get('static_init_signature'),
                     phone_written=False, files=files)
         dump(out/'result.json',result)
@@ -1697,7 +1704,7 @@ def finish(a):
             raise RuntimeError('Data seed metadata mismatch: ' + path)
     ino = v.inode(v.lookup('/mobile/Library/Preferences/com.apple.migration.plist')[0])
     migration = plistlib.loads(ino.contents())
-    if migration['LastSystemVersion'] != '22H374' or ino.owner != 501:
+    if migration['LastSystemVersion'] != SOURCE_BUILD or ino.owner != 501:
         raise RuntimeError('Data version/ownership mismatch')
     c.close()
     packed = out / 'pong-ipados18-data.packed'
