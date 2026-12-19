@@ -131,7 +131,7 @@ class Recorder:
     def __init__(self):
         self.report = {
             'format': 'pong-userland-from-ipsw-v1',
-            'build': '22H374',
+            'build': args.expect_build,
             'started_utc': now(),
             'finished_utc': None,
             'platform': sys.platform,
@@ -478,7 +478,7 @@ def expect_file(path, what, minimum=1):
 
 def component_paths(work):
     """Map component name -> extracted file from the extractor's own report."""
-    progress = work / '22H374/extraction-progress.json'
+    progress = work / args.expect_build / 'extraction-progress.json'
     if not progress.is_file():
         fail('prepare-ipados18-components.py wrote no extraction-progress.json under ' + str(work))
     state = json.loads(progress.read_text())
@@ -494,7 +494,7 @@ def component_paths(work):
 def need_component(mapping, name):
     path = mapping.get(name)
     if path is None:
-        fail('the restore has no %s component; this is not the 22H374 iPad restore' % name)
+        fail('the restore has no %s component; it is not the expected OS restore' % name)
     if not path.is_file() or path.stat().st_size == 0:
         fail('%s was extracted as %s but is missing or empty' % (name, path))
     return path
@@ -521,6 +521,16 @@ def main():
     parser.add_argument('--chunk-mib', type=int, default=64, help='IPSW download chunk size')
     parser.add_argument('--keep-work', action='store_true',
                         help='keep the downloaded and decrypted intermediates for a post mortem')
+    parser.add_argument('--expect-version', default='18.7.10',
+                        help='ProductVersion the restore must name')
+    parser.add_argument('--expect-build', default='22H374',
+                        help='ProductBuildVersion the restore must name')
+    parser.add_argument('--expect-products', default='iPad7,11,iPad7,12',
+                        help='comma-separated SupportedProductTypes that must all be present')
+    parser.add_argument('--expect-device-classes', default='j171ap,j172ap',
+                        help='comma-separated restore DeviceClass values to consider')
+    parser.add_argument('--primary-product', default='iPad7,11')
+    parser.add_argument('--primary-device-class', default='j171ap')
     args = parser.parse_args()
 
     rec = Recorder()
@@ -601,7 +611,13 @@ def main():
     # -- 2. extract the components the chain needs ------------------------
     rec.stage('extract', components=list(COMPONENTS))
     extract_argv = [sys.executable, str(ROOT / 'scripts/prepare-ipados18-components.py'),
-                    '--ipsw', str(ipsw), '--output-dir', str(work / '22H374')]
+                    '--ipsw', str(ipsw), '--output-dir', str(work / args.expect_build),
+                    '--expect-version', args.expect_version,
+                    '--expect-build', args.expect_build,
+                    '--expect-products', args.expect_products,
+                    '--expect-device-classes', args.expect_device_classes,
+                    '--primary-product', args.primary_product,
+                    '--primary-device-class', args.primary_device_class]
     for name in COMPONENTS:
         extract_argv += ['--only', name]
     rec.run('extract components', extract_argv)
@@ -677,11 +693,12 @@ def main():
     os_root = system_mount(os_mounts, 'the OS image')
     version = plistlib.loads(
         (os_root / 'System/Library/CoreServices/SystemVersion.plist').read_bytes())
-    if (version.get('ProductVersion'), version.get('ProductBuildVersion')) != ('18.7.10', '22H374'):
-        fail('the OS image is %s/%s, not 18.7.10/22H374'
-             % (version.get('ProductVersion'), version.get('ProductBuildVersion')))
+    if (version.get('ProductVersion'), version.get('ProductBuildVersion')) != (args.expect_version, args.expect_build):
+        fail('the OS image is %s/%s, not %s/%s'
+             % (version.get('ProductVersion'), version.get('ProductBuildVersion'),
+                args.expect_version, args.expect_build))
     if not (os_root / 'sbin/launchd').is_file():
-        fail('%s has no sbin/launchd; that is not a bootable 22H374 root' % os_root)
+        fail('%s has no sbin/launchd; that is not a bootable OS root' % os_root)
     # data_seed() reads the Data template out of this image's /private/var and
     # copies file contents from this mount, so an absent one is fatal while an
     # empty one only means the seed is the port's own directory policy.
@@ -716,9 +733,9 @@ def main():
     systemos_source = system_mount(systemos_mounts, 'the SystemOS image')
     cryptex_version = plistlib.loads(
         (systemos_source / 'System/Library/CoreServices/SystemVersion.plist').read_bytes())
-    if cryptex_version.get('ProductBuildVersion') != '22H374':
-        fail('the SystemOS image is build %r, not 22H374'
-             % cryptex_version.get('ProductBuildVersion'))
+    if cryptex_version.get('ProductBuildVersion') != args.expect_build:
+        fail('the SystemOS image is build %r, not %s'
+             % (cryptex_version.get('ProductBuildVersion'), args.expect_build))
     cache = systemos_source / 'System/Library/Caches/com.apple.dyld'
     cache_files = sorted(p for p in cache.glob('dyld_shared_cache_arm64*') if p.is_file())
     if len(cache_files) < 2:
@@ -761,7 +778,7 @@ def main():
     for required in ('usr/libexec/AuthenticationServicesAgent',
                      'System/Library/CoreServices/SafariSupport.bundle/SafariBookmarksSyncAgent'):
         if not (appos_root / required).is_file():
-            fail('%s holds no %s; that is not a complete 22H374 AppOS' % (appos_root, required))
+            fail('%s holds no %s; that is not a complete AppOS' % (appos_root, required))
 
     # -- 7. Data: a fresh 8 GiB APFS disk, as the local recipe makes ------
     #
@@ -834,7 +851,7 @@ def main():
     if not args.keep_work:
         for path in (os_raw, data_raw):
             path.unlink(missing_ok=True)
-        shutil.rmtree(work / '22H374', ignore_errors=True)
+        shutil.rmtree(work / args.expect_build, ignore_errors=True)
     rec.df('after-cleanup', work)
 
     # -- 12. check the output with the userdata stage's own rules ---------
