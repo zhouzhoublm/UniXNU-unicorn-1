@@ -233,7 +233,13 @@ def sudo_prefix(rec):
              'root to preserve Apple file ownership, and this chain refuses to build a userland '
              'without them. Run on a runner that allows passwordless sudo.\n%s'
              % (completed.returncode, (completed.stdout or '').strip()[-800:]))
-    return ['sudo', '-n', sys.executable]
+    # sudo resets the environment by default, and the userland builders read the
+    # source release from PONG_SOURCE_VERSION / PONG_SOURCE_BUILD. Carry exactly
+    # those two through so the rooted steps build the same release as the rest.
+    carry = [name for name in ('PONG_SOURCE_VERSION', 'PONG_SOURCE_BUILD') if os.environ.get(name)]
+    prefix = ['sudo', '-n', 'env'] + ['%s=%s' % (name, os.environ[name]) for name in carry] \
+        if carry else ['sudo', '-n']
+    return prefix + [sys.executable]
 
 
 def _attach_argv(image, *, readwrite, owners, mountpoint, prefix=(), bare=False):
