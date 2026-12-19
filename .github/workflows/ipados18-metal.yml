@@ -215,6 +215,18 @@ jobs:
           ls -la "$prepared/pong-ipados18-system.cdr"
           # re-split the updated OS image into parts for the container builder
           sudo chown -R "$(id -u):$(id -g)" "$prepared" || true
+      - name: wifi bootstrap runtime + board services policy
+        run: |
+          set -euo pipefail
+          prepared="$(cat ci-userland-path.txt)"
+          rm -rf "${RUNNER_TEMP}/wifi-runtime"
+          python3 device/userland/board_services18.py --build-wifi-runtime "${RUNNER_TEMP}/wifi-runtime"
+          ls -la "${RUNNER_TEMP}/wifi-runtime"
+          sudo -n python3 device/userland/board_services18.py \
+            --prepared "$prepared" --record ci-board-services.json \
+            --runtime "${RUNNER_TEMP}/wifi-runtime"
+          head -c 3000 ci-board-services.json || true
+          sudo chown -R "$(id -u):$(id -g)" "$prepared" || true
       - name: SHNGROOT directory
         run: |
           set -euo pipefail
