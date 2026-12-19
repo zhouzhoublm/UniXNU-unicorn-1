@@ -24,9 +24,14 @@ def main():
     p.add_argument('--tools-directory', type=Path, required=True)
     p.add_argument('--venv', type=Path, required=True)
     p.add_argument('--output-dir', type=Path, required=True)
-    p.add_argument('--guest-build',choices=('20G81','22H374'),default='20G81')
+    p.add_argument('--guest-build',choices=('20G81','22H374','24A446'),default='20G81',
+                   help="guest release: 20G81 (iOS 16.6.1), 22H374 or 24A446 (the iOS 18+ ABI)")
     p.add_argument('--developer-dir', type=Path, default=pong_paths.developer_dir())
     a = p.parse_args()
+    # 24A446 is the same Darwin 24 / iOS 18 guest ABI as 22H374.
+    a.guest_release = a.guest_build
+    if a.guest_build == '24A446':
+        a.guest_build = '22H374'
     backend = a.mesa / 'src/freedreno/vulkan/tu_knl_darwin.cc'
     if 'MIN2(tu_get_system_heap_size(device), info->va_size)' not in backend.read_text():
         subprocess.run(['git', 'apply', str(ROOT / 'patches/mesa/0001-pong-scoped-gpu-heap.patch')],
