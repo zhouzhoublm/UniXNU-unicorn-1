@@ -22,6 +22,30 @@ on:
         description: "Optional sha256 of that IPSW; a mismatch stops the run."
         type: string
         default: ""
+      os_version:
+        description: "ProductVersion the restore must name (e.g. 18.7.10 / 27.0.1)"
+        type: string
+        default: "18.7.10"
+      os_build:
+        description: "ProductBuildVersion the restore must name (e.g. 22H374 / 24A446)"
+        type: string
+        default: "22H374"
+      expect_products:
+        description: "Comma-separated SupportedProductTypes that must all be present"
+        type: string
+        default: "iPad7,11,iPad7,12"
+      expect_device_classes:
+        description: "Comma-separated restore DeviceClass values to consider"
+        type: string
+        default: "j171ap,j172ap"
+      primary_product:
+        description: "Product type the run reports as primary"
+        type: string
+        default: "iPad7,11"
+      primary_device_class:
+        description: "Restore device class the run reports as primary"
+        type: string
+        default: "j171ap"
 
 permissions:
   contents: read
@@ -34,6 +58,12 @@ env:
   OS_PROFILE: ${{ inputs.os || 'ipados-18.7.10-22H374' }}
   IPSW_URL: ${{ inputs.ipsw_url }}
   IPSW_SHA256: ${{ inputs.ipsw_sha256 }}
+  EXPECT_VERSION: ${{ inputs.os_version || '18.7.10' }}
+  EXPECT_BUILD: ${{ inputs.os_build || '22H374' }}
+  EXPECT_PRODUCTS: ${{ inputs.expect_products || 'iPad7,11,iPad7,12' }}
+  EXPECT_DEVICE_CLASSES: ${{ inputs.expect_device_classes || 'j171ap,j172ap' }}
+  PRIMARY_PRODUCT: ${{ inputs.primary_product || 'iPad7,11' }}
+  PRIMARY_DEVICE_CLASS: ${{ inputs.primary_device_class || 'j171ap' }}
 
 jobs:
   metal-userdata:
@@ -138,6 +168,12 @@ jobs:
             --json-out ci-userland-from-ipsw.json \
             --volume-layout-out ci-volume-layout.json \
             --jobs 4 \
+            --expect-version "$EXPECT_VERSION" \
+            --expect-build "$EXPECT_BUILD" \
+            --expect-products "$EXPECT_PRODUCTS" \
+            --expect-device-classes "$EXPECT_DEVICE_CLASSES" \
+            --primary-product "$PRIMARY_PRODUCT" \
+            --primary-device-class "$PRIMARY_DEVICE_CLASS" \
             ${sha:+--ipsw-sha256 "$sha"}
           printf '%s\n' "${RUNNER_TEMP}/pong-userland" > ci-userland-path.txt
           df -h
