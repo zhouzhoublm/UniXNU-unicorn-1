@@ -15,7 +15,7 @@ sys.path.insert(0,str(ROOT/'scripts'))
 import pong_paths
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--translator',required=True,type=Path)
-p.add_argument('--guest-build',choices=('20G81','22H374'),default='20G81')
+p.add_argument('--guest-build',choices=('20G81','22H374','24A446'),default='20G81')
 p.add_argument('--output-dir',required=True,type=Path)
 p.add_argument('--developer-dir',type=Path,default=pong_paths.developer_dir())
 a=p.parse_args();out=a.output_dir.resolve();out.mkdir(parents=True,exist_ok=True)
@@ -95,7 +95,7 @@ with (out/'link.log').open('w') as log:
     r=subprocess.run(link,env=env,stdout=log,stderr=subprocess.STDOUT)
 if r.returncode:raise SystemExit('Metal dylib link failed: '+str(out/'link.log'))
 report=dict(frontend=str(frontend),archive=str(archive),library=str(library),
-    deployment=minimum,guest=a.guest_build,device_extent=600 if a.guest_build=='22H374' else 528,automatic_publication=False,
+    deployment=minimum,guest=a.guest_release,device_extent=600 if a.guest_build=='22H374' else 528,automatic_publication=False,
     hardware_acceleration=False,commands=[cmd,cargo,link],
     runtime_format_policy=a.guest_build+' guest format metadata; Vulkan capabilities; no Apple heap/compression assumptions',
     image_verification='skipped by request')
