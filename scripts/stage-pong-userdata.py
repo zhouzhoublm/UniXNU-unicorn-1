@@ -45,7 +45,9 @@ IMAGES = {
     'pong-ipados18-data.cdr': dict(layout_key='data', role=0x40,
         note='the Data copy build-ipados18.py writes beside result.json'),
 }
-EXPECTED_BUILD = '22H374'
+# The release the prepared userland must name. 22H374 is the port's own build;
+# a board building another restore sets PONG_SOURCE_BUILD.
+EXPECTED_BUILD = os.environ.get('PONG_SOURCE_BUILD', '22H374')
 
 
 class Unreadable(Exception):
