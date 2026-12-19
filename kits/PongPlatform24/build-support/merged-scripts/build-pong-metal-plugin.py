@@ -21,6 +21,7 @@ p.add_argument('--clients',help='comma-separated process names, or * for system-
 p.add_argument('--prime-list',type=Path,help='Actual guest metallib paths, embedded for the idle shader-cache worker')
 p.add_argument('--developer-dir',type=Path,default=pong_paths.developer_dir())
 a=p.parse_args()
+a.guest_release = a.guest_build
 # 24A446 is the same Darwin 24 / iOS 18 guest ABI as 22H374: normalise the ABI
 # branch to 22H374 and keep the reported release name in guest_release.
 guest_release = a.guest_build
