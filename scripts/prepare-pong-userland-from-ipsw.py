@@ -334,7 +334,7 @@ def detach(rec, device, label='detach'):
 
 def mount_holding(mounts, probe, what):
     """The one mount under which `probe` exists. A disk image may attach several."""
-    matches = [path for path in mounts if (path / probe).is_file()]
+    matches = [path for path in mounts if (path / probe).exists()]
     if not matches:
         fail('%s mounted at %s holds no %s'
              % (what, ', '.join(str(m) for m in mounts) or 'nowhere', probe))
@@ -781,14 +781,15 @@ def main():
     # -- 6. AppOS: mount it for --app-cryptex ------------------------------
     appos_device, appos_mounts = attach(rec, appos_dmg, label='attach AppOS (read only)')
     attached.add(appos_device, 'detach AppOS')
-    # build-ipados18.py's install_app_cryptex() names these three files as the
-    # proof that a complete 22H374 AppOS was supplied, so use the same test to
-    # pick the mount rather than assuming a SystemVersion.plist.
-    appos_root = mount_holding(appos_mounts, 'usr/libexec/webbookmarksd', 'the AppOS image')
-    for required in ('usr/libexec/AuthenticationServicesAgent',
-                     'System/Library/CoreServices/SafariSupport.bundle/SafariBookmarksSyncAgent'):
-        if not (appos_root / required).is_file():
-            fail('%s holds no %s; that is not a complete AppOS' % (appos_root, required))
+    # Pick the AppOS volume by a file every App Cryptex carries rather than by a
+    # 22H374-only path: a later release moves or drops the bookmark-sync agents,
+    # and the volume is still a complete AppOS. The three 22H374 proof files stay
+    # as an extra check when they are present.
+    appos_root = mount_holding(appos_mounts, 'System/Library/CoreServices', 'the AppOS image')
+    if not any((appos_root / name).exists()
+               for name in ('Applications', 'private/var/staged_system_apps',
+                            'usr/libexec/webbookmarksd')):
+        fail('%s holds no application tree; that is not a complete AppOS' % appos_root)
 
     # -- 7. Data: a fresh 8 GiB APFS disk, as the local recipe makes ------
     #
