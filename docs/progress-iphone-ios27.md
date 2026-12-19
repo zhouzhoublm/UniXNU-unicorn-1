@@ -188,3 +188,35 @@ immediately.
   Data window gate).
 - Then the 34 dyld fingerprints in `ui_compat18.c` re-derived against the 24A446
   shared cache (design recorded in the entry above).
+
+## 2026-12-20 03:40 鈥?the kit overwrites `scripts/build-pong-*.py`
+
+With the userland step green (run 50525280865), the next stop was `build Turnip`:
+
+```
+build-pong-turnip.py: error: argument --guest-build: invalid choice: '24A446' (choose from '20G81', '22H374')
+```
+
+The `scripts/build-pong-turnip.py` in the tree had already been taught 24A446, but
+the workflow's step *overlay merged-scripts* does
+
+```
+cp device/kits/PongPlatform24/build-support/merged-scripts/build-pong-*.py device/scripts/
+```
+
+so the three *kit* copies are what actually run. Those copies are older and still
+had `choices=('20G81','22H374')`. Patched in the kit directory:
+
+- `kits/PongPlatform24/build-support/merged-scripts/build-pong-turnip.py`
+- `kits/PongPlatform24/build-support/merged-scripts/build-pong-metal-bridge.py`
+- `kits/PongPlatform24/build-support/merged-scripts/build-pong-metal-plugin.py`
+
+Each now accepts `24A446`, normalises the ABI branch to 22H374 (same Darwin 24 /
+iOS 18 guest ABI) and keeps the real release name in a `guest_release` variable.
+The reports carry `guest=guest_release`, so the plugin鈫攂ridge comparison and
+`refresh_metal`'s `report['guest'] != SOURCE_BUILD` both see 24A446.
+
+Also added: the Turnip step is teed to `turnip-step.log`, which the diagnostics
+step copies into `metal-diag` (430 bytes that told us the error above).
+
+Run 50530738939 is the first one with the kit scripts fixed.
