@@ -59,8 +59,11 @@ def main():
     parser.add_argument('--size', type=int, help='restore byte length for --remote')
     parser.add_argument('--expect-version', default='18.7.10')
     parser.add_argument('--expect-build', default='22H374')
-    parser.add_argument('--expect-products', default='iPad7,11,iPad7,12')
-    parser.add_argument('--expect-device-classes', default='j171ap,j172ap')
+    parser.add_argument('--expect-products', default='iPad7,11;iPad7,12',
+                        help="SupportedProductTypes that must all be present, ';'-separated "
+                             '(a product identifier itself contains a comma)')
+    parser.add_argument('--expect-device-classes', default='j171ap;j172ap',
+                        help="restore DeviceClass values to consider, ';'-separated")
     parser.add_argument('--primary-product', default='iPad7,11')
     parser.add_argument('--primary-device-class', default='j171ap')
     args = parser.parse_args()
@@ -99,13 +102,13 @@ def main():
         raise SystemExit('Restore metadata names %s/%s, not %s/%s' % (
             manifest['ProductVersion'], manifest['ProductBuildVersion'],
             args.expect_version, args.expect_build))
-    expected_products = {x for x in args.expect_products.split(',') if x}
+    expected_products = {x for x in args.expect_products.split(';') if x}
     if not expected_products.issubset(set(manifest['SupportedProductTypes'])):
         raise SystemExit('Restore metadata does not list the requested product type(s): %s'
                          % ', '.join(sorted(expected_products)))
     for name in ['BuildManifest.plist', 'Restore.plist']:
         (out / name).write_bytes(reader.member_bytes(archive, archive.getinfo(name)))
-    device_classes = [x for x in args.expect_device_classes.split(',') if x]
+    device_classes = [x for x in args.expect_device_classes.split(';') if x]
     boards = []
     members = {}
     for identity in manifest['BuildIdentities']:
