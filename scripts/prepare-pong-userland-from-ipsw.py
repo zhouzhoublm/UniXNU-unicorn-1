@@ -67,7 +67,11 @@ COMPONENTS = USED_COMPONENTS + RECORD_COMPONENTS
 
 # Geometry from migration/ipados18/README.zh.md: SystemOS grew from 3.69 GiB to
 # 5 GiB, and Data is its own fresh 8 GiB disk rather than the iOS 16 one.
-SYSTEMOS_MIB = 5242880
+# Size of the generated SystemOS volume, in KiB. 5 GiB is what the 22H374
+# SystemOS needs; a later release ships a larger SystemOS, and the volume has to
+# be big enough to receive it or ditto stops with ENOSPC. Override with
+# PONG_SYSTEMOS_MIB (the board's UFS layout grows the window from this image).
+SYSTEMOS_MIB = int(os.environ.get('PONG_SYSTEMOS_MIB', '5242880'))
 DATA_MIB = 8388608
 
 # hdiutil detach reports "resource busy" while the last writes are still being
