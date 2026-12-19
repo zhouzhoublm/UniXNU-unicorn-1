@@ -64,6 +64,8 @@ env:
   EXPECT_DEVICE_CLASSES: ${{ inputs.expect_device_classes || 'j171ap;j172ap' }}
   PRIMARY_PRODUCT: ${{ inputs.primary_product || 'iPad7,11' }}
   PRIMARY_DEVICE_CLASS: ${{ inputs.primary_device_class || 'j171ap' }}
+  PONG_SOURCE_VERSION: ${{ inputs.os_version || '18.7.10' }}
+  PONG_SOURCE_BUILD: ${{ inputs.os_build || '22H374' }}
 
 jobs:
   metal-userdata:
