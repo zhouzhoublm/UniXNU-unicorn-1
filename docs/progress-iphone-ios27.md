@@ -19,3 +19,56 @@
 ## 璁板綍
 
 - 2026-12-19: 寤虹珛鏈繘搴︽枃浠讹紱寮€濮?ios-27.0.1-24A446 profile銆?
+
+## 2026-12-19 23:10 鈥?the iPhone restore is readable end to end
+
+Probe runs (workflow `ipados18-metal`, profile `ios-27.0.1-24A446`, iPhone17,1 24A446):
+
+| run | stop | cause | fix |
+| --- | --- | --- | --- |
+| 50498229257 | extract | `prepare-ipados18-components.py` hardcoded 18.7.10/22H374 + iPad7,11/12 + j171ap | release/device expectations became arguments |
+| 50499647736 | start | `NameError: args` inside `Recorder.__init__` | `Recorder(build)` / `component_paths(work, build)` |
+| 50500156728 | extract | product ids contain a comma, `iPhone17,1` split in two | `;` separator for product/device-class lists |
+| 50501853132 | build SystemOS | `build-systemos18.py` required build 22H374 | `PONG_SOURCE_BUILD` |
+| 50503005232 | *running* | 鈥?| 鈥?|
+
+Run 50501853132 already proves the restore itself is usable on this board:
+
+```
+decrypted os.dmg 10236198912 bytes, systemos.dmg 6023020544 bytes
+probe: volume_uuid C3A4D926-411E-4365-9855-1B66A5CE0263, volume_name "Rave24A446.D93OS", role 1
+os-mounted: product_version 27.0.1, product_build 24A446, private/var entries 30
+systemos: attached as /Volumes/Rave24A446.D93SystemCryptex
+```
+
+So the OS and SystemOS APFS volumes of the iPhone restore mount with the existing
+decrypt/probe path; what stands between here and a boot is the port's own release
+assumptions, not the restore.
+
+### Release assumptions removed so far
+
+- `scripts/prepare-ipados18-components.py` 鈥?`--expect-version`, `--expect-build`,
+  `--expect-products`, `--expect-device-classes`, `--primary-product`,
+  `--primary-device-class` (defaults stay 18.7.10 / 22H374 / iPad7,11; iPad7,12 / j171ap; j172ap).
+  Product lists are `;`-separated because a product identifier contains a comma.
+- `scripts/prepare-pong-userland-from-ipsw.py` 鈥?same options, forwarded to the extractor;
+  the work subdirectory and the report build follow `--expect-build`.
+- `userland/build-ipados18.py` 鈥?`SOURCE_VERSION` / `SOURCE_BUILD` from
+  `PONG_SOURCE_VERSION` / `PONG_SOURCE_BUILD`; every `18.7.10`/`22H374` gate, report
+  `build` field, seeded `LastSystemVersion`, and the `-DPONG_SYSTEM_VERSION` /
+  `-DPONG_SYSTEM_BUILD` macros now follow them.
+- `userland/build-systemos18.py` 鈥?accepts `PONG_SOURCE_BUILD`.
+- `.github/workflows/ipados18-metal.yml` 鈥?new inputs `os_version`, `os_build`,
+  `expect_products`, `expect_device_classes`, `primary_product`, `primary_device_class`,
+  exported as `EXPECT_*` / `PRIMARY_*` / `PONG_SOURCE_*`.
+
+All defaults are the 22H374 values, so the existing iPadOS job is unchanged.
+
+### Still ahead
+
+- `userland/ui_compat18.c` and friends: 34 `22H374` sites that are dyld shared-cache
+  function fingerprints (not strings) 鈥?these must be re-derived from the 24A446 cache.
+- `build-ipados18.py` still carries 53 `22H374` mentions that are prose/labels only.
+- Metal plugin: `--guest-build` must become 24A446.
+- The D93 kernel (xnu 12377 + Darwin 26 series) and the prelink against the iPhone17,1
+  kernelcache.
