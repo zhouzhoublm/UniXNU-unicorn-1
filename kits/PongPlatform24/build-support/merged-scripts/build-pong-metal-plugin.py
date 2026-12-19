@@ -14,13 +14,18 @@ sys.path.insert(0,str(ROOT/'scripts'))
 import pong_paths
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--bridge-directory',type=Path,required=True)
-p.add_argument('--guest-build',choices=('20G81','22H374'),default='20G81')
+p.add_argument('--guest-build',choices=('20G81','22H374','24A446'),default='20G81')
 p.add_argument('--turnip-library',type=Path,required=True)
 p.add_argument('--output-dir',type=Path,required=True)
 p.add_argument('--clients',help='comma-separated process names, or * for system-wide native discovery')
 p.add_argument('--prime-list',type=Path,help='Actual guest metallib paths, embedded for the idle shader-cache worker')
 p.add_argument('--developer-dir',type=Path,default=pong_paths.developer_dir())
 a=p.parse_args()
+# 24A446 is the same Darwin 24 / iOS 18 guest ABI as 22H374: normalise the ABI
+# branch to 22H374 and keep the reported release name in guest_release.
+guest_release = a.guest_build
+if a.guest_build == '24A446':
+    a.guest_build = '22H374'
 # The upstream catalog separates hardware support from the selected OS ABI.
 # Do not link a 22H374 discovery bundle against a cached 20G81 object bridge.
 bridge_report_path=a.bridge_directory/'build-report.json'
@@ -29,7 +34,7 @@ bridge_guest=bridge.get('guest')
 if bridge_guest is None and bridge.get('device_extent')==528 and bridge.get('deployment') in ('iOS16.6.1','16.6.1'):
     bridge_guest='20G81'  # original Pong build reports predate the guest field
 expected_extent=600 if a.guest_build=='22H374' else 528
-if bridge_guest!=a.guest_build or bridge.get('device_extent')!=expected_extent:
+if bridge_guest!=guest_release or bridge.get('device_extent')!=expected_extent:
     raise SystemExit('Metal plugin/bridge OS ABI mismatch; build the bridge for '+a.guest_build)
 out=a.output_dir.resolve();bundle=out/'PongAdrenoMetal.bundle';bundle.mkdir(parents=True,exist_ok=True)
 env=dict(os.environ,DEVELOPER_DIR=str(a.developer_dir))
@@ -72,7 +77,7 @@ if not clients or any('\n' in x or '\r' in x or len(x)>79 for x in clients):
 (out/'PongAdrenoMetal.clients').write_text('\n'.join(clients)+'\n')
 (out/'PongAdrenoMetal.publish').write_text('1\n')
 (out/'build-report.json').write_text(json.dumps(dict(bundle=str(bundle),command=command,
-    guest=a.guest_build,chip_id='0x07030002',discovery='IOAcceleratorES -> MetalPluginName -> NSBundle principal class',
+    guest=a.guest_release,chip_id='0x07030002',discovery='IOAcceleratorES -> MetalPluginName -> NSBundle principal class',
     bridge=dict(report=str(bridge_report_path.resolve()),guest=bridge_guest,device_extent=expected_extent),
     clients=clients,
     required_properties=['PongAdrenoCPReady','PongMetal'+a.guest_build+'Enabled'],
