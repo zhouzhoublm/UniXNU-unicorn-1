@@ -72,3 +72,32 @@ All defaults are the 22H374 values, so the existing iPadOS job is unchanged.
 - Metal plugin: `--guest-build` must become 24A446.
 - The D93 kernel (xnu 12377 + Darwin 26 series) and the prelink against the iPhone17,1
   kernelcache.
+
+## 2026-12-19 23:40 鈥?sudo drops the environment
+
+Run 50503005232 reached the SystemOS volume build and stopped on
+
+```
+The SystemOS source is build '24A446', not the expected 22H374
+```
+
+`PONG_SOURCE_BUILD` was exported by the workflow, but the volume builder runs
+through `sudo -n python3`, and sudo resets the environment, so the builder fell
+back to its 22H374 default. `sudo_prefix()` in
+`scripts/prepare-pong-userland-from-ipsw.py` now carries `PONG_SOURCE_VERSION`
+and `PONG_SOURCE_BUILD` explicitly (`sudo -n env NAME=VALUE ... python3`), so
+every rooted step builds the same release as the rest of the chain.
+
+Run 50505991418 is the first one where the whole userland chain is expected to
+see 24A446 rather than 22H374.
+
+### Board-side state, recorded for later
+
+The iPadOS 18.7.10 build (the migration baseline) is stable with a visible UI:
+a 55-minute console capture holds 20 `first visible frame`, 18
+`main queue wake completed`, 1366 framebuffer swaps and 48580 frame-rate
+statements up to T+38 min, with no panic, no APFS corruption and no SpringBoard
+crash. Touch is still absent: the board's panel uses a FocalTech FTS controller
+(`dts/unicorn.dts` `unicorn-touch`, currently `status = "disabled"`) and only the
+Goodix driver exists, so `pong_goodix` logs `clocks stay off` / `no valid
+firmware version` and backboardd reports `real touch device unavailable`.
