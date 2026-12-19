@@ -525,10 +525,10 @@ def main():
                         help='ProductVersion the restore must name')
     parser.add_argument('--expect-build', default='22H374',
                         help='ProductBuildVersion the restore must name')
-    parser.add_argument('--expect-products', default='iPad7,11,iPad7,12',
-                        help='comma-separated SupportedProductTypes that must all be present')
-    parser.add_argument('--expect-device-classes', default='j171ap,j172ap',
-                        help='comma-separated restore DeviceClass values to consider')
+    parser.add_argument('--expect-products', default='iPad7,11;iPad7,12',
+                        help="SupportedProductTypes that must all be present, ';'-separated")
+    parser.add_argument('--expect-device-classes', default='j171ap;j172ap',
+                        help="restore DeviceClass values to consider, ';'-separated")
     parser.add_argument('--primary-product', default='iPad7,11')
     parser.add_argument('--primary-device-class', default='j171ap')
     args = parser.parse_args()
