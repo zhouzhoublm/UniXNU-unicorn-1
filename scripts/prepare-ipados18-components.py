@@ -57,6 +57,12 @@ def main():
     parser.add_argument('--only', action='append', default=[])
     parser.add_argument('--url', help='restore URL for --remote; defaults to the pinned Apple restore')
     parser.add_argument('--size', type=int, help='restore byte length for --remote')
+    parser.add_argument('--expect-version', default='18.7.10')
+    parser.add_argument('--expect-build', default='22H374')
+    parser.add_argument('--expect-products', default='iPad7,11,iPad7,12')
+    parser.add_argument('--expect-device-classes', default='j171ap,j172ap')
+    parser.add_argument('--primary-product', default='iPad7,11')
+    parser.add_argument('--primary-device-class', default='j171ap')
     args = parser.parse_args()
     spec = importlib.util.spec_from_file_location('restore_reader', ROOT / 'scripts/fetch-ios16-assets.py')
     reader = importlib.util.module_from_spec(spec)
@@ -89,17 +95,22 @@ def main():
     stream = args.ipsw.open('rb') if args.ipsw else CurlRangeFile()
     archive = reader.zipfile.ZipFile(stream)
     manifest = plistlib.loads(reader.member_bytes(archive, archive.getinfo('BuildManifest.plist')))
-    if (manifest['ProductVersion'], manifest['ProductBuildVersion']) != ('18.7.10', '22H374'):
-        raise SystemExit('Restore metadata names a different release')
-    if not {'iPad7,11', 'iPad7,12'}.issubset(manifest['SupportedProductTypes']):
-        raise SystemExit('Restore metadata does not describe the requested seventh-generation iPad')
+    if (manifest['ProductVersion'], manifest['ProductBuildVersion']) != (args.expect_version, args.expect_build):
+        raise SystemExit('Restore metadata names %s/%s, not %s/%s' % (
+            manifest['ProductVersion'], manifest['ProductBuildVersion'],
+            args.expect_version, args.expect_build))
+    expected_products = {x for x in args.expect_products.split(',') if x}
+    if not expected_products.issubset(set(manifest['SupportedProductTypes'])):
+        raise SystemExit('Restore metadata does not list the requested product type(s): %s'
+                         % ', '.join(sorted(expected_products)))
     for name in ['BuildManifest.plist', 'Restore.plist']:
         (out / name).write_bytes(reader.member_bytes(archive, archive.getinfo(name)))
+    device_classes = [x for x in args.expect_device_classes.split(',') if x]
     boards = []
     members = {}
     for identity in manifest['BuildIdentities']:
         info = identity['Info']
-        if info['RestoreBehavior'] != 'Erase' or info['DeviceClass'] not in ['j171ap', 'j172ap']:
+        if info['RestoreBehavior'] != 'Erase' or info['DeviceClass'] not in device_classes:
             continue
         board = dict(device_class=info['DeviceClass'], chip_id=identity['ApChipID'],
                      board_id=identity['ApBoardID'], content_encoding=info.get('ContentEncoding'),
@@ -118,8 +129,11 @@ def main():
             if info['DeviceClass'] not in member['boards']:
                 member['boards'].append(info['DeviceClass'])
         boards.append(board)
-    metadata = dict(version='18.7.10', build='22H374', products=manifest['SupportedProductTypes'],
-                    primary_product='iPad7,11', primary_device_class='j171ap', identities=boards,
+    metadata = dict(version=manifest['ProductVersion'], build=manifest['ProductBuildVersion'],
+                    products=manifest['SupportedProductTypes'],
+                    primary_product=args.primary_product if args.primary_product in manifest['SupportedProductTypes']
+                    else manifest['SupportedProductTypes'][0],
+                    primary_device_class=args.primary_device_class, identities=boards,
                     source_url=origin['url'], image_verification='skipped by request')
     (out / 'components-metadata.json').write_text(json.dumps(metadata, indent=2) + '\n')
     report_path = out / 'extraction-progress.json'
