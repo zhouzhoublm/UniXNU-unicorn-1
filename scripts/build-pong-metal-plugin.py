@@ -14,12 +14,22 @@ sys.path.insert(0,str(ROOT/'scripts'))
 import pong_paths
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--bridge-directory',type=Path,required=True)
-p.add_argument('--guest-build',choices=('20G81','22H374'),default='20G81')
+p.add_argument('--guest-build',choices=('20G81','22H374','24A446'),default='20G81',
+               help="guest release: 20G81 (iOS 16.6.1), 22H374 or 24A446 (the iOS 18+ ABI)")
 p.add_argument('--turnip-library',type=Path,required=True)
 p.add_argument('--output-dir',type=Path,required=True)
 p.add_argument('--clients',help='comma-separated process names, or * for system-wide native discovery')
 p.add_argument('--developer-dir',type=Path,default=pong_paths.developer_dir())
 a=p.parse_args()
+
+# 24A446 is the same Darwin 24 / iOS 18 guest ABI as 22H374, so every ABI branch
+# below treats it identically; only the reported release name differs.
+if a.guest_build == '24A446':
+    a.guest_build = '22H374'
+    a.guest_release = '24A446'
+else:
+    a.guest_release = a.guest_build
+
 # The upstream catalog separates hardware support from the selected OS ABI.
 # Do not link a 22H374 discovery bundle against a cached 20G81 object bridge.
 bridge_report_path=a.bridge_directory/'build-report.json'
