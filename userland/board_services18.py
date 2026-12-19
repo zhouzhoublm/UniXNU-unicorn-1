@@ -170,7 +170,7 @@ def main():
         changes = stage(root, args.runtime)
     finally:
         runtime.run(['hdiutil', 'detach', device])
-    args.record.write_text(json.dumps(dict(build='22H374', changes=changes,
+    args.record.write_text(json.dumps(dict(build=os.environ.get('PONG_SOURCE_BUILD','22H374'), changes=changes,
                                          binaries_removed=False), indent=2) + '\n')
 
 
