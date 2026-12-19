@@ -220,3 +220,32 @@ Also added: the Turnip step is teed to `turnip-step.log`, which the diagnostics
 step copies into `metal-diag` (430 bytes that told us the error above).
 
 Run 50530738939 is the first one with the kit scripts fixed.
+
+## 2026-12-20 04:20 鈥?Turnip and the Metal plugin build for 24A446
+
+Run 50535935632: prepared userland 鉁? mesa 鉁? **Turnip 鉁?*, **Metal bridge 鉁?*,
+**Metal plugin bundle 鉁?* 鈥?then `refresh_metal` failed.
+
+Before that, two smaller fixes were needed for the kit scripts:
+
+- the kit turnip report read `a.guest_release`, but only a local `guest_release`
+  variable existed (a plain substitution fooled the earlier check) 鈥?added the
+  attribute;
+- the bridge/plugin kit files had the normalisation block missing because their
+  `a=p.parse_args();out=...` is a one-liner 鈥?inserted after that line.
+
+`refresh_metal` then failed because the workflow calls it as `sudo -n python3 鈥,
+and sudo resets the environment, so `PONG_SOURCE_BUILD` was lost and
+`SOURCE_BUILD` fell back to 22H374 while the plugin report said 24A446.
+`refresh_metal` and `board_services18` are now called as
+`sudo -n env PONG_SOURCE_BUILD="$EXPECT_BUILD" PONG_SOURCE_VERSION="$EXPECT_VERSION" python3 鈥.
+
+Also `scripts/prepare-ipados18-ufs-layout.py` had the same hard-coded gate as
+`stage-pong-userdata.py` (`state['build'] != '22H374'`) 鈥?now `PONG_SOURCE_BUILD`.
+`userland/board_services18.py` records the build from that variable too.
+
+Diagnostic channel that works: the `metal-diag` artifact (tens of KB) with
+`userland-step.log`, `turnip-step.log`, `configure.log`, `build.log` teed by the
+workflow. The GitHub job-log endpoint has been returning 401 for these runs.
+
+Run 50541000318 is the first with the sudo env carried through.
