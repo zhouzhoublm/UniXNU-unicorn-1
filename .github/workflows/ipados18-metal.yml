@@ -258,7 +258,7 @@ jobs:
           set -euo pipefail
           prepared="$(cat ci-userland-path.txt)"
           cp -c "$prepared/pong-ipados18-system.cdr" "${RUNNER_TEMP}/system-before-metal.cdr" || cp "$prepared/pong-ipados18-system.cdr" "${RUNNER_TEMP}/system-before-metal.cdr"
-          sudo -n python3 device/userland/build-ipados18.py refresh_metal \
+          sudo -n env PONG_SOURCE_BUILD="$EXPECT_BUILD" PONG_SOURCE_VERSION="$EXPECT_VERSION" python3 device/userland/build-ipados18.py refresh_metal \
             --out "$prepared" --runtime "${RUNNER_TEMP}/metal-plugin"
           ls -la "$prepared/pong-ipados18-system.cdr"
           # re-split the updated OS image into parts for the container builder
@@ -270,7 +270,7 @@ jobs:
           rm -rf "${RUNNER_TEMP}/wifi-runtime"
           python3 device/userland/board_services18.py --build-wifi-runtime "${RUNNER_TEMP}/wifi-runtime"
           ls -la "${RUNNER_TEMP}/wifi-runtime"
-          sudo -n python3 device/userland/board_services18.py \
+          sudo -n env PONG_SOURCE_BUILD="$EXPECT_BUILD" PONG_SOURCE_VERSION="$EXPECT_VERSION" python3 device/userland/board_services18.py \
             --prepared "$prepared" --record ci-board-services.json \
             --runtime "${RUNNER_TEMP}/wifi-runtime"
           head -c 3000 ci-board-services.json || true
