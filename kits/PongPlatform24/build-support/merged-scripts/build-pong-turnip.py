@@ -30,6 +30,7 @@ def main():
     # 24A446 is the same Darwin 24 / iOS 18 guest ABI as 22H374: normalise the ABI
     # branch to 22H374 and keep the reported release name in guest_release.
     guest_release = a.guest_build
+    a.guest_release = a.guest_build
     if a.guest_build == '24A446':
         a.guest_build = '22H374'
     backend = a.mesa / 'src/freedreno/vulkan/tu_knl_darwin.cc'
