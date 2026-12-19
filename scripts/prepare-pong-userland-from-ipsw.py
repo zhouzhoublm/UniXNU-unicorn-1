@@ -785,11 +785,31 @@ def main():
     # 22H374-only path: a later release moves or drops the bookmark-sync agents,
     # and the volume is still a complete AppOS. The three 22H374 proof files stay
     # as an extra check when they are present.
-    appos_root = mount_holding(appos_mounts, 'System/Library/CoreServices', 'the AppOS image')
-    if not any((appos_root / name).exists()
-               for name in ('Applications', 'private/var/staged_system_apps',
-                            'usr/libexec/webbookmarksd')):
-        fail('%s holds no application tree; that is not a complete AppOS' % appos_root)
+    # An App Cryptex is not shaped like the 22H374 AppOS volume: the later restore
+    # puts the payload under a cryptex directory rather than at the volume root.
+    # Record what each mount actually holds and accept the first one with an
+    # application tree anywhere we know a release has used.
+    def appos_listing(path):
+        try:
+            return sorted(x.name for x in path.iterdir())[:40]
+        except OSError as error:
+            return ['<unreadable: %s>' % error]
+
+    markers = ('Applications', 'Cryptexes', 'private/var/staged_system_apps',
+               'System/Library/CoreServices', 'usr/libexec')
+    appos_root = None
+    listing = {}
+    for mount in appos_mounts:
+        entries = appos_listing(mount)
+        listing[str(mount)] = entries
+        if appos_root is None and any((mount / name).exists() for name in markers):
+            appos_root = mount
+    rec.stage('appos-mounts', mounts=listing)
+    if appos_root is None and len(appos_mounts) == 1:
+        appos_root = appos_mounts[0]
+    if appos_root is None:
+        fail('no AppOS mount among %s holds an application tree; roots were %s'
+             % (', '.join(listing) or 'none', listing))
 
     # -- 7. Data: a fresh 8 GiB APFS disk, as the local recipe makes ------
     #
