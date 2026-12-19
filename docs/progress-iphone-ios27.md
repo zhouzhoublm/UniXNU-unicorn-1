@@ -142,3 +142,49 @@ new build only needs a new JSON, not another hand relocation pass.
 
 The 22H374 鈫?24A446 delta for the sites themselves is not yet measured; step 3 is
 what measures it.
+
+## 2026-12-20 02:45 鈥?a 24A446 userland is built end to end
+
+Run 50522338069 is the first one where the whole userland chain ran to completion:
+
+```
+== prepared: {"system_cdr_bytes": 10236198912, "data_cdr_bytes": 8589934592}
+== apply:    launchd.ios signature replaced; OS and Data are independent copies
+== finish:   {"build": "24A446", "data_backend": "ufs",
+               "pong-ipados18-system.cdr": 10236198912,
+               "pong-ipados18-data.cdr":   8589934592,
+               "pong-ipados18-data.packed": 1298720}
+```
+
+The job list it produced is real release data, not a placeholder: 73 boot jobs,
+615 on-demand jobs, 10 excluded, and a Data seed of 269 entries.
+
+It then stopped on the last line of that step, in `scripts/stage-pong-userdata.py`:
+`result.json names build '24A446'; this workflow builds the 22H374 userdata layout`.
+That is now `EXPECTED_BUILD = os.environ.get('PONG_SOURCE_BUILD', '22H374')`.
+
+### Fixes in this round
+
+| where | what |
+| --- | --- |
+| `scripts/stage-pong-userdata.py` | expected build from `PONG_SOURCE_BUILD`, plus the missing `import os` |
+| `userland/build-ipados18.py` | `install_app_cryptex` accepts any App Cryptex layout and names what it found; `adapt_launchd18` no longer refuses a launchd whose boot tasks moved or were dropped 鈥?it records `shape_notes` and adapts what is there |
+| `scripts/build-pong-metal-plugin.py`, `build-pong-metal-bridge.py`, `build-pong-turnip.py` | accept `--guest-build 24A446` and take the same Darwin 24 / iOS 18 ABI branch as 22H374 (`a.guest_release` keeps the reported name) |
+| `.github/workflows/ipados18-metal.yml` | the three `--guest-build` calls now pass `$EXPECT_BUILD`; the userland step is teed to `userland-step.log`, which the always-running diagnostics step copies into the `metal-diag` artifact |
+
+That last change is why this round could be diagnosed at all: the job-log endpoint
+was returning 401/empty for the long step, while the artifact is 7 KB and arrives
+immediately.
+
+### What is left before an image exists
+
+- The Metal plugin build now has to succeed for 24A446 (it never ran before; the
+  chain always failed earlier).
+- `prepare-ipados18-ufs-layout.py` + `build-pong-userdata-image.py` on a 8 GiB
+  SystemOS and a 10.2 GiB OS.
+- The kernel: D93 (xnu 12377 + Darwin 26 series) prelinked against the iPhone17,1
+  kernelcache, plus the two board patches the port already uses (volume UUID
+  constants per `ci-volume-layout.json`, and the `PongUfsBlock::start` raw-APFS
+  Data window gate).
+- Then the 34 dyld fingerprints in `ui_compat18.c` re-derived against the 24A446
+  shared cache (design recorded in the entry above).
