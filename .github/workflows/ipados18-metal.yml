@@ -225,7 +225,7 @@ jobs:
             --tools-directory "$RUNNER_TEMP/tools/bin" \
             --venv "${RUNNER_TEMP}/venv" \
             --output-dir "${RUNNER_TEMP}/turnip" \
-            --guest-build 22H374 \
+            --guest-build "$EXPECT_BUILD" \
             --developer-dir "$(xcode-select -p)"
           ls -la "${RUNNER_TEMP}/turnip/src/freedreno/vulkan/"
       - name: build Metal bridge
@@ -235,7 +235,7 @@ jobs:
           rm -rf "${RUNNER_TEMP}/metal-bridge"
           python3 device/scripts/build-pong-metal-bridge.py \
             --translator "${RUNNER_TEMP}/pong-metal2vulkan" \
-            --guest-build 22H374 \
+            --guest-build "$EXPECT_BUILD" \
             --output-dir "${RUNNER_TEMP}/metal-bridge" \
             --developer-dir "$(xcode-select -p)"
       - name: build Metal plugin bundle
@@ -245,7 +245,7 @@ jobs:
           rm -rf "${RUNNER_TEMP}/metal-plugin"
           python3 device/scripts/build-pong-metal-plugin.py \
             --bridge-directory "${RUNNER_TEMP}/metal-bridge" \
-            --guest-build 22H374 \
+            --guest-build "$EXPECT_BUILD" \
             --turnip-library "${RUNNER_TEMP}/turnip/src/freedreno/vulkan/libvulkan_freedreno.dylib" \
             --output-dir "${RUNNER_TEMP}/metal-plugin" \
             --developer-dir "$(xcode-select -p)"
