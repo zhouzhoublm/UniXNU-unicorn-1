@@ -46,6 +46,11 @@ on:
         description: "Restore device class the run reports as primary"
         type: string
         default: "j171ap"
+      systemos_mib:
+        description: "Size of the generated SystemOS volume in KiB (22H374 fits 5 GiB / 5242880)"
+        type: string
+        default: "5242880"
+
 
 permissions:
   contents: read
@@ -66,6 +71,7 @@ env:
   PRIMARY_DEVICE_CLASS: ${{ inputs.primary_device_class || 'j171ap' }}
   PONG_SOURCE_VERSION: ${{ inputs.os_version || '18.7.10' }}
   PONG_SOURCE_BUILD: ${{ inputs.os_build || '22H374' }}
+  PONG_SYSTEMOS_MIB: ${{ inputs.systemos_mib || '5242880' }}
 
 jobs:
   metal-userdata:
