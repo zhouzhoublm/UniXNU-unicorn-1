@@ -342,3 +342,35 @@ worked around this with the "dkfix" in `scripts/rebuild-kernel5.sh` (a kernel-co
 next step is to reproduce that workaround form for 12377.
 
 Everything above is saved under `/root/12s-ios/{xnu-12377,xnu-12377-fuzz,xnu-12377-pong-combined.patch,refer27,UniXNU-unicorn-27,build/unicorn12377}`.
+
+## 2026-12-20 07:55 鈥?the 24A446 userdata image is on disk
+
+The 11.24 GB `metal-userdata` artifact finished downloading (zip sha256
+`1b21f378aae12539c29bdc0285ee1d8728d54422300a1d637bbf9961958d5c8c`), was extracted and its four
+parts concatenated:
+
+- `userdata-ios27.img` **27 433 893 888 bytes** 鈥?exactly `userdata-image.json`'s `image_bytes`
+- SHNGROOT directory: version 1, 3 windows
+  - OS       @ 1 048 576      size 10 236 198 912
+  - SystemOS @ 10 237 247 488 size  8 589 934 592
+  - Data     @ 18 843 959 296 size  8 589 934 592
+- volume UUIDs of this run (the kernel UUID patch must use these):
+  - os       `C3A4D926-411E-4365-9855-1B66A5CE0263`
+  - systemos `4CA34CCF-E9EF-470A-B7C5-BC4BC1B0B7AB`
+  - data     `B0BF91BF-BD02-447D-A250-30E004935F4C`
+
+Every CI rebuild gives the images new UUIDs, so these three strings are the ones that go
+into the 24A446 prelinked kernel (the 22H374 build replaced three 36-byte strings and NOPed the
+`PongUfsBlock::start` raw-APFS Data gate; the 12377 kernel will need the same two edits, at
+offsets measured on the new binary).
+
+`userdata-v3.img` (the 22H374 image that reaches SpringBoard) is kept next to it as the rollback.
+
+### Still missing for a boot
+
+The 12377 kernel. See the 06:40 entry: the 32-patch unicorn series has been rebased onto
+12377 by hand (6 rejects fixed), the tree is set up under `build/unicorn12377`, and the build
+stops in `make installhdrs` at `iokit/DriverKit` 鈥?`IIG` is filtered out of the environment by
+the device build script, and once `IIG` is exported the iig-generated DriverKit headers collide
+with the kernel's own `IOKit/IOMemoryDescriptor.h` classes. That DriverKit/OSObject
+compatibility layer (the 11417 "dkfix") is the next thing to port.
