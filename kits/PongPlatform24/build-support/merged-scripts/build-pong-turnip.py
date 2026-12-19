@@ -24,9 +24,14 @@ def main():
     p.add_argument('--tools-directory', type=Path, required=True)
     p.add_argument('--venv', type=Path, required=True)
     p.add_argument('--output-dir', type=Path, required=True)
-    p.add_argument('--guest-build',choices=('20G81','22H374'),default='20G81')
+    p.add_argument('--guest-build',choices=('20G81','22H374','24A446'),default='20G81')
     p.add_argument('--developer-dir', type=Path, default=pong_paths.developer_dir())
     a = p.parse_args()
+    # 24A446 is the same Darwin 24 / iOS 18 guest ABI as 22H374: normalise the ABI
+    # branch to 22H374 and keep the reported release name in guest_release.
+    guest_release = a.guest_build
+    if a.guest_build == '24A446':
+        a.guest_build = '22H374'
     backend = a.mesa / 'src/freedreno/vulkan/tu_knl_darwin.cc'
     if a.guest_build == '22H374':
         marker = a.mesa / '.pong-mesa.json'
@@ -112,7 +117,7 @@ def main():
         raise SystemExit('Turnip build failed: '+str(out/'build.log'))
     library = out/'src/freedreno/vulkan/libvulkan_freedreno.dylib'
     (out/'build-report.json').write_text(json.dumps(dict(library=str(library),
-        guest=a.guest_build,deployment=minimum, cpu_page_bytes=4096, chip_id='0x07030002',
+        guest=a.guest_release,deployment=minimum, cpu_page_bytes=4096, chip_id='0x07030002',
         automatic_install=False, hardware_executed=False, commands=[command, build],
         image_verification='skipped by request'), indent=2)+'\n')
     print(library)
