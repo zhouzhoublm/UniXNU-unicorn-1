@@ -401,3 +401,26 @@ by having a warm build directory.
 What would settle it: how Apple's own build makes the two `IOMemoryDescriptor` classes
 coexist (the `#if __DOCUMENTATION__` branch is the only guard in the iig output), or
 pre-seeding the 12377 tree the way the successful 11417 run was seeded.
+
+## 2026-12-20 08:40 鈥?the DriverKit headers are not optional
+
+Tried stubbing the two colliding headers (`iokit/DriverKit/IOMemoryDescriptor.h`,
+`IOMemoryMap.h`) down to forward declarations, in the source tree and in the three
+fakeroot export locations (Kernel.framework Headers/PrivateHeaders, DriverKit.framework
+PrivateHeaders 鈥?that is where the compile actually picks them up from):
+
+- the duplicate-class errors go away, but the kernel's own `IOKit/IOMemoryDescriptor.h`
+  then fails with `unknown type name 'IOMemoryDescriptor_Methods'` / `鈥ap_Methods`
+  (line 265 / 841): it *uses* macros the iig-generated DriverKit header defines;
+- and `DriverKit/IOService.h` still trips on `OSClassLoadInformation` / `IODispatchQueue`
+  / `OSContainer`.
+
+So the DriverKit headers have to be there and have to be the iig output 鈥?the two
+`IOMemoryDescriptor` classes are both in scope in the same TU on purpose, which means
+Apple's own build must have some guard we have not reproduced yet (the only `#if` in the
+iig output is `#if __DOCUMENTATION__`). Next lead: build one TU by hand with the exact
+flags and see which define collapses the duplicate, or compare against what the
+upstream xnu build does for `iokit/DriverKit` in `makedefs`.
+
+Experiment state: the stubs are in `xnu-work/iokit/DriverKit/{IOMemoryDescriptor,IOMemoryMap}.h`
+(originals kept as `*.bak-iig`).
