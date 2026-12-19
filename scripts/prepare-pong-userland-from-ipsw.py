@@ -128,10 +128,10 @@ def fail(message):
 class Recorder:
     """One JSON report: every command, its real exit status, and byte counts."""
 
-    def __init__(self):
+    def __init__(self, build='22H374'):
         self.report = {
             'format': 'pong-userland-from-ipsw-v1',
-            'build': args.expect_build,
+            'build': build,
             'started_utc': now(),
             'finished_utc': None,
             'platform': sys.platform,
@@ -476,9 +476,9 @@ def expect_file(path, what, minimum=1):
     return size
 
 
-def component_paths(work):
+def component_paths(work, build):
     """Map component name -> extracted file from the extractor's own report."""
-    progress = work / args.expect_build / 'extraction-progress.json'
+    progress = work / build / 'extraction-progress.json'
     if not progress.is_file():
         fail('prepare-ipados18-components.py wrote no extraction-progress.json under ' + str(work))
     state = json.loads(progress.read_text())
@@ -533,7 +533,7 @@ def main():
     parser.add_argument('--primary-device-class', default='j171ap')
     args = parser.parse_args()
 
-    rec = Recorder()
+    rec = Recorder(args.expect_build)
     report = rec.report
     started = time.monotonic()
 
@@ -621,7 +621,7 @@ def main():
     for name in COMPONENTS:
         extract_argv += ['--only', name]
     rec.run('extract components', extract_argv)
-    mapping = component_paths(work)
+    mapping = component_paths(work, args.expect_build)
     os_aea = need_component(mapping, 'OS')
     systemos_aea = need_component(mapping, 'Cryptex1,SystemOS')
     appos_dmg = need_component(mapping, 'Cryptex1,AppOS')
