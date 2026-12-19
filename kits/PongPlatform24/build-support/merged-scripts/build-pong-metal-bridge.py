@@ -19,6 +19,10 @@ p.add_argument('--guest-build',choices=('20G81','22H374','24A446'),default='20G8
 p.add_argument('--output-dir',required=True,type=Path)
 p.add_argument('--developer-dir',type=Path,default=pong_paths.developer_dir())
 a=p.parse_args();out=a.output_dir.resolve();out.mkdir(parents=True,exist_ok=True)
+guest_release = a.guest_build
+a.guest_release = a.guest_build
+if a.guest_build == '24A446':
+    a.guest_build = '22H374'
 parity=(a.translator/'.pong-parity.json').is_file()
 if parity and a.guest_build!='22H374':raise SystemExit('This parity guest format adapter targets22H374 only')
 if not parity:
