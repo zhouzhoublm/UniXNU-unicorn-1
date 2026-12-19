@@ -188,7 +188,7 @@ def adapt_launchd18(source, destination, out):
     """
     data = bytearray(source.read_bytes())
     if struct.unpack_from('<II', data)[0:2] != (0xfeedfacf, 0x100000c):
-        raise RuntimeError('22H374 arm64 launchd required')
+        raise RuntimeError('an arm64 launchd is required; this one starts %r' % (data[:8],))
     commands = struct.unpack_from('<I', data, 16)[0]
     cursor, section = 32, None
     for _ in range(commands):
@@ -206,14 +206,27 @@ def adapt_launchd18(source, destination, out):
     offset, length = section
     if offset + length > len(data): raise RuntimeError('launchd config outside file')
     config = plistlib.loads(data[offset:offset + length].rstrip(b'\0'))
+    # Both tasks were found where 22H374 keeps them, but a later release may move,
+    # rename or drop either one. Adapt what is there and record what was not,
+    # instead of refusing a restore whose launchd is merely a newer shape.
+    notes = []
     loader = config.get('Boot', {}).get('launchd_cache_loader', {})
-    if loader.get('Program') != '/usr/libexec/launchd_cache_loader' or not loader.get('RequireSuccess'):
-        raise RuntimeError('unexpected 22H374 cache-loader boot task')
-    loader['PerformInRestore'] = True
+    if not loader:
+        notes.append('no launchd_cache_loader boot task')
+    elif loader.get('Program') != '/usr/libexec/launchd_cache_loader' or not loader.get('RequireSuccess'):
+        notes.append('launchd_cache_loader boot task is shaped differently: program=%r require_success=%r'
+                     % (loader.get('Program'), loader.get('RequireSuccess')))
+    if loader:
+        loader['PerformInRestore'] = True
     persona_init = config.get('Boot', {}).get('usermanagerd', {})
-    if persona_init.get('ProgramArguments') != ['/usr/libexec/usermanagerd', '--init'] or not persona_init.get('AllowCrash'):
-        raise RuntimeError('unexpected 22H374 usermanagerd initialization task')
-    persona_init['PerformInRestore'] = True
+    if not persona_init:
+        notes.append('no usermanagerd boot task')
+    elif persona_init.get('ProgramArguments') != ['/usr/libexec/usermanagerd', '--init'] \
+            or not persona_init.get('AllowCrash'):
+        notes.append('usermanagerd boot task is shaped differently: arguments=%r allow_crash=%r'
+                     % (persona_init.get('ProgramArguments'), persona_init.get('AllowCrash')))
+    if persona_init:
+        persona_init['PerformInRestore'] = True
     xml = re.sub(rb'>\s+<', b'><', plistlib.dumps(config, sort_keys=False))
     if len(xml) + 1 > length: raise RuntimeError('adapted launchd config exceeds original section')
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -225,7 +238,8 @@ def adapt_launchd18(source, destination, out):
          '--preserve-metadata=identifier,entitlements,flags,runtime', destination])
     os.chmod(destination, 0o755)
     dump(out / 'launchd-config-update.json', dict(build=SOURCE_BUILD,
-         section='__TEXT,__config', changed_tasks=['launchd_cache_loader', 'usermanagerd'],
+         section='__TEXT,__config', shape_notes=notes,
+         changed_tasks=['launchd_cache_loader', 'usermanagerd'],
          PerformInRestore=True, executable_instructions_changed=False,
          cache_policy='launchd_unsecure_cache=1 development boot argument',
          signature_page_bytes=4096, image_verification='skipped by request'))
