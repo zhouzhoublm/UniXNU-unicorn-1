@@ -374,3 +374,30 @@ stops in `make installhdrs` at `iokit/DriverKit` 鈥?`IIG` is filtered out of th
 the device build script, and once `IIG` is exported the iig-generated DriverKit headers collide
 with the kernel's own `IOKit/IOMemoryDescriptor.h` classes. That DriverKit/OSObject
 compatibility layer (the 11417 "dkfix") is the next thing to port.
+
+## 2026-12-20 08:20 鈥?why 11417 could build and 12377 cannot (so far)
+
+Reading the one 11417 build that succeeded (`build-20261218T165642Z.log`,
+`PONG_BUILD_RESULT.json` `build_complete: true`, 16 923 840-byte kernel) next to the
+12377 attempts:
+
+- that run reported `Restored 0 omitted public headers from Apple` 鈥?every DriverKit
+  header was already in `.cache/xnu-work/iokit/DriverKit`, so make never ran the
+  `%.h : %.iig` rule and never needed `IIG`;
+- it also logged `Compiled generic DT platform archive` **without recompiling**
+  `ArmDTPlatform.cpp` 鈥?the archive `build/armdt-platform/libArmDTPlatform.a` was
+  already there.
+
+So the DriverKit header clash (`class IOMemoryDescriptor : public OSObject, public
+IOMemoryDescriptorInterface` in the iig output vs the kernel's own
+`IOKit/IOMemoryDescriptor.h` class) only bites when something is rebuilt. In 12377
+everything is rebuilt, so it bites at once.
+
+Both header sets are byte-identical to what 11417 has now, and 11417's later fresh
+attempts (`rebuild-kernel40` 鈫?`build-20261218T231657Z.log`) fail with the same 20
+errors. So this is not a 12377 regression: it is the state the 11417 tree lucked out of
+by having a warm build directory.
+
+What would settle it: how Apple's own build makes the two `IOMemoryDescriptor` classes
+coexist (the `#if __DOCUMENTATION__` branch is the only guard in the iig output), or
+pre-seeding the 12377 tree the way the successful 11417 run was seeded.
