@@ -638,3 +638,32 @@ continuation breaks the variable — the entries were added without comments.)
 
 Run **50646734833** builds this kernel and is green through boot image. The local
 fileset prelink against it is the next step.
+
+## 2026-12-21 02:50 — the fileset layout is satisfied section by section
+
+The iPhone17,1 fileset emitter (`XnuPrelink/fileset_layout.Layout`) places each native
+segment at the start of the kernelcache's matching root and requires it to end before
+the first retained kext. The three roots that constrained this kernel, and what made
+each fit (all through `-Wl,-rename_section` entries in **`LDFLAGS_KERNEL_SEGARM64`** —
+the arm64 kernel link list; the first attempt landed in the x86_64 list and did nothing):
+
+| root | room before first kext | native before | moved out | native after |
+| --- | --- | --- | --- | --- |
+| `__DATA_CONST` | 0xe0000 | 0x12bbaf | `__assert`, `__kalloc_type`, `__kalloc_var`, `__sdt`, `__sdt_cstring` → `__DATA` | **0xcb2c0** |
+| `__DATA` | 0x1d4000 | 0x448000 | `__bss`, `__common` → `__BOOTDATA` (file-backed zero data; the emitter allocates `__BOOTDATA` beyond the roots) | **0xa8000** |
+
+Makefile notes: a comment inside the backslash continuation breaks the variable
+("commands commence before first target"), and the three entries must go in
+`LDFLAGS_KERNEL_SEGARM64`, not `_SEG_ORDER` (that is the `-segment_order` argument).
+
+With both in place the layout validates and the emitter moves on to
+`relocate_native`, which needs the split-segment v2 records. `-add_split_seg_info`
+was only in `LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e`; the PONG kernel is plain arm64, so
+a `LDFLAGS_KERNEL_ONLY_SUBARCH_arm64 = -Wl,-add_split_seg_info` was added
+(run **50665197963** rebuilds with it).
+
+Also located for the final image: the raw-APFS Data gate is the `cbnz w0, +0x1c`
+right after `bl _strcmp` in `PongUfsBlock::start` — in the native kernel at VA
+`0xfffffff007ad2c48`, file offset `0xacec48`, encoding `e0000035` (same encoding v3
+patched at 0xb01530). In the prelinked image the address changes, so it is located by
+symbol + disassembly after prelink, not by fixed offset.
