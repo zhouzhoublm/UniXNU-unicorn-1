@@ -15912,16 +15912,17 @@ index 3829f5f..79edc34 100644
  			 * Soft-fail the case of a non-app pretending to be an
  			 * app, by allowing it to press the buttons, but they're
 diff --git a/osfmk/kern/zalloc.c b/osfmk/kern/zalloc.c
-index 9edf8c5..fb92094 100644
+index 9edf8c5..f525420 100644
 --- a/osfmk/kern/zalloc.c
 +++ b/osfmk/kern/zalloc.c
-@@ -1446,10 +1446,11 @@ zone_id_require_aligned(zone_id_t zid, void *addr)
+@@ -1446,10 +1446,13 @@ zone_id_require_aligned(zone_id_t zid, void *addr)
  	zone_t zone = zone_by_id(zid);
  	vm_offset_t elem, offs;
  
--	elem = (vm_offset_t)addr;
-+	/* Validate the backing allocation when addr is a live PGZ alias. */
-+	elem = pgz_decode((vm_offset_t)addr, 1);
++	/* Validate the backing allocation when addr is a live PGZ alias.
++	 * xnu-12377 no longer ships pgz_decode(); 11417's was an identity
++	 * macro whenever PGZ was off, which is the case this port builds. */
+ 	elem = (vm_offset_t)addr;
  	offs = (elem & PAGE_MASK) - zone_elem_inner_offs(zone);
  
 -	if (from_zone_map(addr, 1)) {
