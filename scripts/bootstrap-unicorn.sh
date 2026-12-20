@@ -76,9 +76,14 @@ EOF
 
 echo "== 4. defconfig / fetch / status"
 cd "$UNIXNU"
-python3 ./unixnu defconfig unicorn_ipados18_defconfig -D "$ROOT"
-python3 ./unixnu fetch -D "$ROOT"
-python3 ./unixnu status -D "$ROOT"
+# The OS profile the pipeline runs with; the kernel-macos workflow sets it for the
+# iOS 27 build. Without it the board.toml default (22H374) is used.
+OS_PROFILE=${OS_PROFILE:-}
+OS_OPT=()
+[ -n "$OS_PROFILE" ] && OS_OPT=(--os "$OS_PROFILE")
+python3 ./unixnu defconfig unicorn_ipados18_defconfig -D "$ROOT" "${OS_OPT[@]}"
+python3 ./unixnu fetch -D "$ROOT" "${OS_OPT[@]}"
+python3 ./unixnu status -D "$ROOT" "${OS_OPT[@]}"
 echo
 echo "== 5. 继承值审计（未确认项必须清零后再上机）"
 python3 "$ROOT/scripts/audit-inherited-values.py" || true
