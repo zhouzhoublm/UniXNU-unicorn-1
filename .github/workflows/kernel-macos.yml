@@ -21,6 +21,11 @@ name: kernel-macos
         required: false
         default: ''
         type: string
+      volume_layout_file:
+        description: repository path of a volume-layout JSON, used when the run named by volume_layout_run has no "volume-layout" artifact (the metal workflow ships its layout inside metal-userdata)
+        required: false
+        default: ''
+        type: string
       probe_symbol:
         description: stage-4 reset probe：在 _arm_init 里调用该符号之后复位（留空则用默认 stage 3）
         required: false
@@ -162,7 +167,17 @@ jobs:
 
         rm -rf ci-volume-layout && mkdir -p ci-volume-layout
 
-        gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n volume-layout -D ci-volume-layout
+        if ! gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n volume-layout -D ci-volume-layout; then
+
+          echo "run ${RUN_ID} has no volume-layout artifact"
+
+          FILE="${{ inputs.volume_layout_file }}"
+
+          [ -n "$FILE" ] || { echo "and volume_layout_file is empty"; exit 1; }
+
+          cp "$FILE" ci-volume-layout/ci-volume-layout.json
+
+        fi
 
         ls -l ci-volume-layout
 
