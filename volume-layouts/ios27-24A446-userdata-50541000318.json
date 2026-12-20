@@ -1,0 +1,13 @@
+{
+  "ci_placeholder": false,
+  "note": "Volume UUIDs for the 22H374 images this run produced, uppercase as diskutil and IOMedia print them. Source: read from the APFS volume headers.",
+  "os": {
+    "uuid": "C3A4D926-411E-4365-9855-1B66A5CE0263"
+  },
+  "systemos": {
+    "uuid": "4CA34CCF-E9EF-470A-B7C5-BC4BC1B0B7AB"
+  },
+  "data": {
+    "uuid": "B0BF91BF-BD02-447D-A250-30E004935F4C"
+  }
+}
