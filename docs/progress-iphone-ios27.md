@@ -468,3 +468,45 @@ and `scripts/fetch-ios16-assets.py` next to it 鈥?symlinked):
 
 So the remaining inputs for a prelink are in place on the Linux box; what is still
 missing is the 12377 kernel itself (the DriverKit/iig wall from the previous entries).
+
+## 2026-12-20 13:20 鈥?what the reference ports do, and the kernel build moves to macOS
+
+Searched GitHub for ports that already boot iOS 27.0.1 (24A446) on UniXNU
+(`obaosp/UniXNU-cupid`, `hannana-26/UniXNU-houji-ios27`, `zhangxucheng018/UniXNU-ace6t-ios27`,
+`KaustikMK/ioplus27`, `amethyst8118/UniXNU-zeus` 鈥?. `obaosp/UniXNU-cupid` is the most complete
+record: a 91 MB 24A446 kernel, prelink with 29 stubbed / 2 missing targets, boot images that
+reach `Image4::start` and beyond. Two things every one of them has in common:
+
+- the kernel is built on a **macOS runner with the real Xcode toolchain** (`./unixnu build kernel
+  -D ../device`, Xcode 26.6), never through the Linux `iig-port`/fakeroot;
+- the xnu-12377 patch set is small (cupid: 1 + 11 patches), not the 32-patch Darwin 24 aggregate.
+
+That matches the finding from the earlier entries: the DriverKit/iig wall is a property of
+the Linux cross toolchain, and the 11417 "success" was a warm-build-directory artefact.
+The two DriverKit `IOMemoryDescriptor.h` files (11417 vs 12377) are byte-identical
+(`diff` = 0 lines), so nothing in the headers explains the difference 鈥?the include
+resolution in a cold fakeroot does.
+
+### Change: the iOS 27 kernel is built by `kernel-macos.yml`
+
+- `feeds-ios27.toml` 鈥?xnu-12377.121.6 (`ac9718fb鈥), libplatform-375.120.2,
+  libdispatch-1542.100.32, AvailabilityVersions-157.2, IOStorageFamily-337.100.1; the sm8475
+  soc entry unchanged.
+- `patches/xnu-ipados27/0001-pong-darwin25-12377.patch` 鈥?the 32-patch unicorn series rebased
+  onto 12377 as one patch (125 files, +13 435 / 鈭?51; the six rejects fixed by hand).
+- `.github/workflows/kernel-macos.yml` 鈥?new `os_profile` choice `ios-27.0.1-24A446`; a step
+  before bootstrap copies `feeds-ios27.toml` over `feeds.toml` and `patches/xnu-ipados27` over
+  `patches/xnu-ipados18` **on the runner only** (the device scripts read those two names;
+  the 22H374 line is untouched); the kernel build step now receives `GITHUB_TOKEN` so
+  `prepare-xnu-source.py` can list the TrustCache headers with an authenticated call.
+
+Run **50583959802** (dispatched with `prelink=false`, `volume_layout_run=50541000318` so the
+kernel is compiled against the iOS 27 userdata image's volume UUIDs): the source-set step
+and bootstrap (defconfig + fetch of the 12377 sources) are green; the kernel compile is
+running.
+
+Prelink note for afterwards: the iPhone17,1 kernelcache is **arm64e** (`arch = "arm64e"` in the
+27 profile), which the static path of `native_prelink.macho()` rejects (`subtype != 0`). The
+27 profile's prelink goes through the MH_FILESET path (`fileset_emit.py`, `kc_image.py` accepts
+arm64e) with `--fileset-reference` and `--allow-missing`, so the local prelink must use that
+path, not the v3 (iPad arm64) recipe.
