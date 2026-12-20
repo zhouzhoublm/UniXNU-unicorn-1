@@ -110,17 +110,36 @@ jobs:
     - name: install build tools
       run: |
         set -euo pipefail
-        # A stalled bottle download once held this step for 40+ minutes. Bound each
-        # attempt (macOS has no `timeout`; perl's alarm works everywhere) and retry.
-        for attempt in 1 2 3; do
-          if perl -e 'alarm 1200; exec @ARGV' -- brew install --quiet cmake ninja unifdef dtc lzfse mtools; then
-            break
-          fi
-          echo "brew attempt $attempt failed or timed out"
-          if [ "$attempt" = 3 ]; then exit 1; fi
-          sleep 15
-        done
-        for t in cmake ninja unifdef dtc lzfse mformat; do command -v "$t" || exit 1; done
+        # Homebrew's bottle downloads stalled this step for 40+ minutes on three runs, so
+        # nothing goes through one unbounded `brew install` any more:
+        #   * cmake and ninja ship with the macOS 15 image, unifdef with macOS itself;
+        #   * dtc, lzfse and mtools are installed one at a time, only if absent, each bounded;
+        #   * dtc and lzfse fall back to a source build; mtools is optional here (only the
+        #     payload step needs it, and the kernel artifact is uploaded regardless).
+        for t in cmake ninja unifdef; do command -v "$t" >/dev/null || { echo "missing from the runner image: $t"; exit 1; }; done
+        brew_formula() {  # $1 formula, $2 the binary it provides
+          command -v "$2" >/dev/null 2>&1 && { echo "$2: already present"; return 0; }
+          for attempt in 1 2; do
+            if perl -e 'alarm 360; exec @ARGV' -- brew install --quiet "$1"; then return 0; fi
+            echo "brew install $1: attempt $attempt failed or timed out"
+          done
+          return 1
+        }
+        brew_formula dtc dtc || {
+          echo 'dtc: building from source'
+          rm -rf "$RUNNER_TEMP/dtc" && git clone --quiet --depth 1 https://github.com/dgibson/dtc "$RUNNER_TEMP/dtc"
+          make -C "$RUNNER_TEMP/dtc" -j4 dtc >/dev/null
+          sudo install -m 755 "$RUNNER_TEMP/dtc/dtc" /usr/local/bin/dtc
+        }
+        brew_formula lzfse lzfse || {
+          echo 'lzfse: building from source'
+          rm -rf "$RUNNER_TEMP/lzfse" && git clone --quiet --depth 1 https://github.com/lzfse/lzfse "$RUNNER_TEMP/lzfse"
+          cmake -S "$RUNNER_TEMP/lzfse" -B "$RUNNER_TEMP/lzfse/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
+          cmake --build "$RUNNER_TEMP/lzfse/build" -j4 >/dev/null
+          sudo cmake --install "$RUNNER_TEMP/lzfse/build" >/dev/null
+        }
+        brew_formula mtools mformat || echo 'mtools unavailable: the payload step will report it; the kernel artifact still uploads'
+        for t in dtc lzfse; do command -v "$t" >/dev/null || { echo "missing after install: $t"; exit 1; }; done
         export PATH="/usr/local/opt/lld/bin:/usr/local/opt/llvm/bin:$PATH"
         # ld.lld belongs to the UEFI firmware build, which this job does not run (it expects a
         # prebuilt firmware volume); the kernel links with Xcode's ld64. The llvm/lld bottles
