@@ -113,7 +113,7 @@ jobs:
         # A stalled bottle download once held this step for 40+ minutes. Bound each
         # attempt (macOS has no `timeout`; perl's alarm works everywhere) and retry.
         for attempt in 1 2 3; do
-          if perl -e 'alarm 1200; exec @ARGV' -- brew install --quiet cmake ninja unifdef dtc lzfse mtools lld llvm; then
+          if perl -e 'alarm 1200; exec @ARGV' -- brew install --quiet cmake ninja unifdef dtc lzfse mtools; then
             break
           fi
           echo "brew attempt $attempt failed or timed out"
@@ -122,7 +122,11 @@ jobs:
         done
         for t in cmake ninja unifdef dtc lzfse mformat; do command -v "$t" || exit 1; done
         export PATH="/usr/local/opt/lld/bin:/usr/local/opt/llvm/bin:$PATH"
-        command -v ld.lld || command -v /usr/local/opt/llvm/bin/ld.lld
+        # ld.lld belongs to the UEFI firmware build, which this job does not run (it expects a
+        # prebuilt firmware volume); the kernel links with Xcode's ld64. The llvm/lld bottles
+        # are what stalled this step for 40+ minutes, so they are not installed here.
+        command -v ld.lld >/dev/null 2>&1 || command -v /usr/local/opt/llvm/bin/ld.lld >/dev/null 2>&1 \
+          || echo 'ld.lld not installed (not needed for the kernel)'
     - name: pin baseline machine config (BCM2837 -> PONG)
       working-directory: device
       run: 'bash scripts/pin-baseline-machine-config.sh ../UniXNU
