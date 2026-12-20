@@ -11930,7 +11930,7 @@ index 3534454..323c3a3 100644
  .SFLAGS: ALWAYS
  	$(_v)$(REPLACECONTENTS) $@ $(S_KCC) $(SFLAGS) $(INCFLAGS)
 diff --git a/makedefs/MakeInc.def b/makedefs/MakeInc.def
-index e37762b..d5d8a30 100644
+index e37762b..c1a184b 100644
 --- a/makedefs/MakeInc.def
 +++ b/makedefs/MakeInc.def
 @@ -29,7 +29,7 @@ SUPPORTED_ARM64_MACHINE_CONFIGS = NONE
@@ -11974,7 +11974,21 @@ index e37762b..d5d8a30 100644
  	-Wl,-rename_section,__PPLDATA,__const,__PPLDATA_CONST,__const \
  	-Wl,-segment_order,$(LDFLAGS_KERNEL_SEGARM64_SEG_ORDER) \
  	-Wl,-segprot,__TEXT,r--,r-- \
-@@ -1151,7 +1160,9 @@ LD_KERNEL_LIBS	   = -lcc_kext
+@@ -1123,6 +1132,13 @@ LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e = \
+ 	-Wl,-add_split_seg_info \
+ 	-Wl,-kernel
+ 
++# PONG / iOS 27 fileset prelink: XnuPrelink's relocate_native() reads the split-segment
++# v2 records (LC_DYSYMTAB extras, 0x7f blob) to rebuild native pointers after placement.
++# The PONG kernel is plain arm64, which upstream never prelinks this way, so give the
++# arm64 subarch the same flag the arm64e kernel gets.
++LDFLAGS_KERNEL_ONLY_SUBARCH_arm64 = \
++	-Wl,-add_split_seg_info
++
+ LDFLAGS_KERNEL_ONLY_SUBARCH_x86_64 = \
+ 	-Wl,-add_split_seg_info \
+ 	-Wl,-kernel
+@@ -1151,7 +1167,9 @@ LD_KERNEL_LIBS	   = -lcc_kext
  LD_KERNEL_ARCHIVES = $(LDFLAGS_KERNEL_SDK) -lfirehose_kernel
  
  # Link binary support library
@@ -11985,7 +11999,7 @@ index e37762b..d5d8a30 100644
          LDFLAGS_KERNEL_ONLY += -rdynamic -Wl,-force_load,$(KDKROOT)/System/Library/KernelSupport/lib$(CURRENT_MACHINE_CONFIG).os.$(CURRENT_KERNEL_CONFIG).a
  endif
  
-@@ -1227,8 +1238,9 @@ INCFLAGS_IMPORT	= $(patsubst %, -I$(OBJROOT)/EXPORT_HDRS/%, $(COMPONENT_IMPORT_L
+@@ -1227,8 +1245,9 @@ INCFLAGS_IMPORT	= $(patsubst %, -I$(OBJROOT)/EXPORT_HDRS/%, $(COMPONENT_IMPORT_L
  INCFLAGS_EXTERN	= -I$(SRCROOT)/EXTERNAL_HEADERS
  INCFLAGS_GEN	= -I$(SRCROOT)/$(COMPONENT) -I$(OBJROOT)/EXPORT_HDRS/$(COMPONENT)
  INCFLAGS_LOCAL	= -I.
