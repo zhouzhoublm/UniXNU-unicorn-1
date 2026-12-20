@@ -175,7 +175,9 @@ jobs:
 
           [ -n "$FILE" ] || { echo "and volume_layout_file is empty"; exit 1; }
 
-          cp "$FILE" ci-volume-layout/ci-volume-layout.json
+          # the device repository is checked out under device/
+
+          cp "device/$FILE" ci-volume-layout/ci-volume-layout.json
 
         fi
 
