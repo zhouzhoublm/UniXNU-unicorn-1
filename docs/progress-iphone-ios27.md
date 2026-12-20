@@ -452,3 +452,19 @@ Also looked at the framework path (`unixnu kernel -D <device> --os 27`): the dev
 board.toml's `kernel.patch_series` includes `device:patches/xnu/series`, which is a
 138-line K60/mondrian series from the xnu-8796 days and would not apply to 12377, so
 that route needs the same pruning before it is usable.
+
+## 2026-12-20 08:10 鈥?the iPhone17,1 kernelcache is fetched and decompressed locally
+
+The prelink step needs the original iPhone kernelcache (the 22H374 flow reads the
+decompressed iPad kernelcache from `apple/ipados18-22H374/components/鈥). None of the
+iPhone restore was on disk, so the component tool was run locally with `--remote
+--only KernelCache --only DeviceTree` (it needs `scripts/download-ipados18-restore.py`
+and `scripts/fetch-ios16-assets.py` next to it 鈥?symlinked):
+
+- `apple/ios27-24A446/components/kernelcache.release.iphone17` 鈥?23 406 343 B (IM4P, `bvx2`)
+- `apple/ios27-24A446/components/Firmware/all_flash/DeviceTree.d93ap.im4p`
+- decompressed with `decompress-ipados18-kernelcache.py` (needs `lzfse` on PATH 鈥?  `/opt/unixnu-linux/bin/lzfse`):
+  `kernelcache.release.iphone17.decompressed` **77 987 840 B**, Mach-O `cffaedfe`.
+
+So the remaining inputs for a prelink are in place on the Linux box; what is still
+missing is the 12377 kernel itself (the DriverKit/iig wall from the previous entries).
