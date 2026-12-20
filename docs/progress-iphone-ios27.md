@@ -535,3 +535,40 @@ compile now works:
 Run 50621720473 is the first one that reaches `LD mach.development.pong.unstripped.noctf`
 with the guard fixed. The remaining pipeline after the link is the v3 one: payload →
 boot image → local prelink against the arm64e iPhone kernelcache (fileset path).
+
+## 2026-12-20 20:45 — run 50624530065: the first xnu-12377 PONG kernel is built
+
+The macOS kernel job is green end to end: build kernel → entry-probe → payload →
+boot image → artifacts. The artifact (`unicorn-kernel-payload-boot`, 24 MB):
+
+- `kernel/mach.development.pong` — **19 113 608 B**, `PONG_BUILD_RESULT.json`:
+  `build_complete: true`, `UNIXNU_XNU_TAG xnu-12377.121.6`, `UNIXNU_XNU_DARWIN 25.5.0`
+- volume UUIDs compiled in, matching the shipped `userdata-ios27.img`:
+  OS `C3A4D926-411E-4365-9855-1B66A5CE0263`, Data `B0BF91BF-BD02-447D-A250-30E004935F4C`,
+  SystemOS `4CA34CCF-E9EF-470A-B7C5-BC4BC1B0B7AB` — so no post-build UUID string patch
+  is needed this time
+- `payload/payload.img` 96 MB, `device-tree/hardware.dtb`, `kernel/kernel.json`
+
+Two link-stage fixes closed the compile:
+
+- `ld: file not found: libPONG.os.DEVELOPMENT.a` — 12377 gates the KDK force_load on
+  `MACHINE_CONFIG != NONE` (11417: on `KDKROOT`); the 11417 guard is restored, PONG has
+  no such binary library.
+- `Undefined symbols: _ml_device_is_prod_fused` — 12377's `kern_mib.c` calls it; the
+  arm64 definition is Apple-closed (KDK `lib*.os`). `osfmk/arm64/pong_machine_routines.c`
+  (registered in `osfmk/conf/files`) returns `FALSE`.
+
+### Prelink
+
+The CI `kernel.macho` (53 MB) is **not** usable: the job only has the iPad 22H374
+kernelcache, and its prelink log reads "executable bytes unchanged", i.e. nothing was
+grafted. The real prelink has to be done locally against the arm64e iPhone17,1 kernelcache
+(`apple/ios27-24A446/components/kernelcache.release.iphone17.decompressed`, 77 987 840 B),
+through the MH_FILESET path of `kits/XnuPrelink/emit_prelink.py` (`--allow-missing`).
+
+First local attempt: matching works (4 818 / 21 692 functions paired, 447 / 3 052
+kext-facing targets named, no conflicts) and then stops with
+`Native kernel has no unique _unixnu_fileset_unmapped` — the fileset emitter needs the
+reporting stub from UniXNU's `fileset-unmapped-call.patch`, which the 32-patch aggregate
+does not carry. It is merged into `xnu-ipados27` (run **50626817838** rebuilds the kernel
+with it); the prelink is redone locally once that kernel is down.
