@@ -110,7 +110,16 @@ jobs:
     - name: install build tools
       run: |
         set -euo pipefail
-        brew install --quiet cmake ninja unifdef dtc lzfse mtools lld llvm
+        # A stalled bottle download once held this step for 40+ minutes. Bound each
+        # attempt (macOS has no `timeout`; perl's alarm works everywhere) and retry.
+        for attempt in 1 2 3; do
+          if perl -e 'alarm 1200; exec @ARGV' -- brew install --quiet cmake ninja unifdef dtc lzfse mtools lld llvm; then
+            break
+          fi
+          echo "brew attempt $attempt failed or timed out"
+          if [ "$attempt" = 3 ]; then exit 1; fi
+          sleep 15
+        done
         for t in cmake ninja unifdef dtc lzfse mformat; do command -v "$t" || exit 1; done
         export PATH="/usr/local/opt/lld/bin:/usr/local/opt/llvm/bin:$PATH"
         command -v ld.lld || command -v /usr/local/opt/llvm/bin/ld.lld
