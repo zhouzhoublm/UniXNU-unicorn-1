@@ -14814,7 +14814,7 @@ index 4bfc59a..16b6cf4 100644
  
  	if (reasons & AST_RESET_PCS) {
 diff --git a/osfmk/kern/debug.c b/osfmk/kern/debug.c
-index 48f9405..c03ce8a 100644
+index 48f9405..0aeef4e 100644
 --- a/osfmk/kern/debug.c
 +++ b/osfmk/kern/debug.c
 @@ -160,6 +160,11 @@ unsigned int    halt_in_debugger = 0;
@@ -14839,6 +14839,22 @@ index 48f9405..c03ce8a 100644
  	panic_spin_forever();
  }
  
+@@ -2577,3 +2585,15 @@ debug_fatal_panic_begin(void)
+ 	return true;
+ }
+ #endif /* __arm64__ */
++
++/*
++ * Target of original kext calls into kernel functions this kernel does not have (fileset emission
++ * redirects them here). The return address is the call site in the original component.
++ */
++__attribute__((noinline, noreturn, used))
++void
++unixnu_fileset_unmapped(uint64_t arg0, uint64_t arg1)
++{
++	panic("fileset: original component called an unmapped kernel function from %p (x0 0x%llx x1 0x%llx)",
++	    __builtin_ptrauth_strip(__builtin_return_address(0), 0), arg0, arg1);
++}
 diff --git a/osfmk/kern/exception.c b/osfmk/kern/exception.c
 index 29d7dbe..011a792 100644
 --- a/osfmk/kern/exception.c
