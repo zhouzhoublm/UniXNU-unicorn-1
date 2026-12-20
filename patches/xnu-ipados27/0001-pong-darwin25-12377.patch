@@ -16364,12 +16364,15 @@ index e462ede..e914e47 100644
 -#endif /* !defined(__ASSEMBLER__) */
 +#endif /* !defined(__ASSEMBLER__) && defined(APPLE_ARM64_ARCH_FAMILY) */
 diff --git a/pexpert/pexpert/arm64/board_config.h b/pexpert/pexpert/arm64/board_config.h
-index 5a6cd33..baae70c 100644
+index 5a6cd33..88cf9ec 100644
 --- a/pexpert/pexpert/arm64/board_config.h
 +++ b/pexpert/pexpert/arm64/board_config.h
-@@ -274,6 +274,22 @@
+@@ -274,9 +274,26 @@
  #define XNU_SUPPORT_BOOTCPU_SHUTDOWN   1
  #define RHODES_CLUSTER_POWERDOWN_WORKAROUND 1 /* Workaround for rdar://89107373 (Rhodes cluster power down: cannot manually power down and up a core multiple times without powering down the cluster) */
+ 
+-
+ #endif  /* ARM64_BOARD_CONFIG_T6041 */
  
 +#ifdef ARM64_BOARD_CONFIG_PONG
 +#include <pexpert/arm64/PONG.h>
@@ -16387,9 +16390,11 @@ index 5a6cd33..baae70c 100644
 +#define CORE_NCTRS                     8 /* Unused placeholder: KPC disabled */
 +#endif /* ARM64_BOARD_CONFIG_PONG */
 +
- 
- #endif  /* ARM64_BOARD_CONFIG_T6041 */
- 
++
++
+ #ifdef ARM64_BOARD_CONFIG_T6050
+ /**
+  * This needs to be set before including H17.h so that the definitions in
 diff --git a/san/conf/Makefile.template b/san/conf/Makefile.template
 index a4e1d9f..32f90cd 100644
 --- a/san/conf/Makefile.template
