@@ -11930,7 +11930,7 @@ index 3534454..323c3a3 100644
  .SFLAGS: ALWAYS
  	$(_v)$(REPLACECONTENTS) $@ $(S_KCC) $(SFLAGS) $(INCFLAGS)
 diff --git a/makedefs/MakeInc.def b/makedefs/MakeInc.def
-index e37762b..02d22ce 100644
+index e37762b..691ea4d 100644
 --- a/makedefs/MakeInc.def
 +++ b/makedefs/MakeInc.def
 @@ -29,7 +29,7 @@ SUPPORTED_ARM64_MACHINE_CONFIGS = NONE
@@ -11960,17 +11960,19 @@ index e37762b..02d22ce 100644
  ifneq ($(KDKROOT),)
  LDFLAGS_KERNEL_SDK     += -L$(KDKROOT)/usr/local/lib/kernel/platform
  endif
-@@ -1082,6 +1084,9 @@ LDFLAGS_KERNEL_SEGARM64_SEG_ORDER = \
+@@ -1082,6 +1084,11 @@ LDFLAGS_KERNEL_SEGARM64_SEG_ORDER = \
  	__TEXT:__DATA_CONST:__DATA_SPTM:__LINKEDIT:__TEXT_EXEC:__TEXT_BOOT_EXEC:__KLD:__PPLTEXT:__PPLTRAMP:__PPLDATA_CONST:__LASTDATA_CONST:__LAST:__PPLDATA:__KLDDATA:__DATA:__HIBDATA:__BOOTDATA
  
  LDFLAGS_KERNEL_SEGARM64 = \
 +	-Wl,-rename_section,__DATA_CONST,__assert,__DATA,__assert \
 +	-Wl,-rename_section,__DATA_CONST,__kalloc_type,__DATA,__kalloc_type \
 +	-Wl,-rename_section,__DATA_CONST,__kalloc_var,__DATA,__kalloc_var \
++	-Wl,-rename_section,__DATA_CONST,__sdt,__DATA,__sdt \
++	-Wl,-rename_section,__DATA_CONST,__sdt_cstring,__DATA,__sdt_cstring \
  	-Wl,-rename_section,__PPLDATA,__const,__PPLDATA_CONST,__const \
  	-Wl,-segment_order,$(LDFLAGS_KERNEL_SEGARM64_SEG_ORDER) \
  	-Wl,-segprot,__TEXT,r--,r-- \
-@@ -1151,7 +1156,9 @@ LD_KERNEL_LIBS	   = -lcc_kext
+@@ -1151,7 +1158,9 @@ LD_KERNEL_LIBS	   = -lcc_kext
  LD_KERNEL_ARCHIVES = $(LDFLAGS_KERNEL_SDK) -lfirehose_kernel
  
  # Link binary support library
@@ -11981,7 +11983,7 @@ index e37762b..02d22ce 100644
          LDFLAGS_KERNEL_ONLY += -rdynamic -Wl,-force_load,$(KDKROOT)/System/Library/KernelSupport/lib$(CURRENT_MACHINE_CONFIG).os.$(CURRENT_KERNEL_CONFIG).a
  endif
  
-@@ -1227,8 +1234,9 @@ INCFLAGS_IMPORT	= $(patsubst %, -I$(OBJROOT)/EXPORT_HDRS/%, $(COMPONENT_IMPORT_L
+@@ -1227,8 +1236,9 @@ INCFLAGS_IMPORT	= $(patsubst %, -I$(OBJROOT)/EXPORT_HDRS/%, $(COMPONENT_IMPORT_L
  INCFLAGS_EXTERN	= -I$(SRCROOT)/EXTERNAL_HEADERS
  INCFLAGS_GEN	= -I$(SRCROOT)/$(COMPONENT) -I$(OBJROOT)/EXPORT_HDRS/$(COMPONENT)
  INCFLAGS_LOCAL	= -I.
