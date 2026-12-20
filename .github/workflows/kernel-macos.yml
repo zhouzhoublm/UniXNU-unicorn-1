@@ -109,7 +109,7 @@ jobs:
       working-directory: device
       run: 'python3.12 -m pip install --quiet --upgrade pip
 
-        bash scripts/bootstrap-unicorn.sh --unixnu ../UniXNU --soc ../soc-seed
+        OS_PROFILE="$OS_PROFILE" bash scripts/bootstrap-unicorn.sh --unixnu ../UniXNU --soc ../soc-seed
 
         '
     - name: install build tools
@@ -192,7 +192,7 @@ jobs:
       working-directory: UniXNU
       env:
         UNIXNU_DEVICE: ${{ github.workspace }}/device
-      run: 'python3.12 ./unixnu tree -D ../device
+      run: 'python3.12 ./unixnu tree -D ../device --os "$OS_PROFILE"
 
         ls -d ../UniXNU/out/unicorn/${OS_PROFILE}/unicorn_ipados18/tree
 
@@ -252,7 +252,7 @@ jobs:
         UNIXNU_DEVICE: ${{ github.workspace }}/device
       run: 'OUT=../UniXNU/out/unicorn/${OS_PROFILE}/unicorn_ipados18
 
-        python3.12 ./unixnu prelink -D ../device
+        python3.12 ./unixnu prelink -D ../device --os "$OS_PROFILE"
 
         ls -l "$OUT/kernel/" || true
 
@@ -281,7 +281,7 @@ jobs:
 
         [ -s "$OUT/kernel/kernel.macho" ] || cp "$AGG" "$OUT/kernel/kernel.macho"
 
-        python3.12 ./unixnu payload -D ../device --kernel "$OUT/kernel/kernel.macho"
+        python3.12 ./unixnu payload -D ../device --os "$OS_PROFILE" --kernel "$OUT/kernel/kernel.macho"
 
         ls -l "$OUT/payload/" || true
 
