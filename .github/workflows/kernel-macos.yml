@@ -221,6 +221,19 @@ jobs:
     - name: stage Apple components (decompressed kernelcache) for the storage step
       working-directory: device
       run: "set -euo pipefail\nURL=$(python3 -c \"import tomllib,pathlib;print(tomllib.loads(pathlib.Path('board.toml').read_text())['ipsw']['url'])\")\nSIZE=$(curl -sIL \"$URL\" | tr -d '\\r' | awk 'tolower($1)==\"content-length:\"{v=$2} END{print v}')\necho \"ipsw: ${URL}\"; echo \"size: ${SIZE}\"\n[ -n \"$SIZE\" ] || { echo \"cannot read content-length\" >&2; exit 1; }\npython3 scripts/prepare-ipados18-components.py --remote --url \"$URL\" --size \"$SIZE\" \\\n  --output-dir apple/ipados18-22H374 --only KernelCache\nSRC=apple/ipados18-22H374/components/kernelcache.release.ipad7c\nDST=apple/ipados18-22H374/components/kernelcache.release.ipad7c.decompressed/kernelcache.release.ipad7c.decompressed\nmkdir -p \"$(dirname \"$DST\")\"\npython3 scripts/decompress-ipados18-kernelcache.py --im4p \"$SRC\" --output \"$DST\"\nls -l \"$SRC\" \"$DST\"\n"
+    - name: stage IOStorageFamily-323 headers for the storage ABI step
+      working-directory: device
+      run: |
+        set -euo pipefail
+        # prepare-ipados18-storage.py compiles IOBlockStorageDevice.cpp from the 22H374
+        # IOStorageFamily-323 header set and requires that exact commit. The ios27 source
+        # set pins IOStorageFamily-337.100.1, so the 323 tree is fetched separately here.
+        mkdir -p refer/ipados18
+        if [ ! -d refer/ipados18/IOStorageFamily-323/.git ]; then
+          git clone --quiet --depth 1 --branch IOStorageFamily-323 https://github.com/apple-oss-distributions/IOStorageFamily.git refer/ipados18/IOStorageFamily-323
+        fi
+        git -C refer/ipados18/IOStorageFamily-323 rev-parse HEAD
+
     - name: build kernel (device kit builder, MACHINE_CONFIGS=PONG)
       working-directory: device
       env:
