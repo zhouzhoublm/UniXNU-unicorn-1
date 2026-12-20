@@ -227,6 +227,22 @@ jobs:
     - name: stage Apple components (decompressed kernelcache) for the storage step
       working-directory: device
       run: "set -euo pipefail\nURL=$(python3 -c \"import tomllib,pathlib;print(tomllib.loads(pathlib.Path('board.toml').read_text())['ipsw']['url'])\")\nSIZE=$(curl -sIL \"$URL\" | tr -d '\\r' | awk 'tolower($1)==\"content-length:\"{v=$2} END{print v}')\necho \"ipsw: ${URL}\"; echo \"size: ${SIZE}\"\n[ -n \"$SIZE\" ] || { echo \"cannot read content-length\" >&2; exit 1; }\npython3 scripts/prepare-ipados18-components.py --remote --url \"$URL\" --size \"$SIZE\" \\\n  --output-dir apple/ipados18-22H374 --only KernelCache\nSRC=apple/ipados18-22H374/components/kernelcache.release.ipad7c\nDST=apple/ipados18-22H374/components/kernelcache.release.ipad7c.decompressed/kernelcache.release.ipad7c.decompressed\nmkdir -p \"$(dirname \"$DST\")\"\npython3 scripts/decompress-ipados18-kernelcache.py --im4p \"$SRC\" --output \"$DST\"\nls -l \"$SRC\" \"$DST\"\n"
+    - name: trim the PONG diagnostics for the iOS 27 kernel (smaller __DATA_CONST for the fileset layout)
+      working-directory: device
+      run: |
+        set -euo pipefail
+        # The iPhone17,1 arm64e fileset leaves 0xe0000 bytes of __DATA_CONST before the
+        # first retained kext; the untrimmed kernel needs 0x130000. These four switches add
+        # diagnostic code/data that a first boot does not need (USB logging is a separate driver).
+        if [ "${{ inputs.ios27 }}" = "true" ]; then
+          sed -i '' -e 's/^CONFIG_XNU_PONG_APFS_DEBUG=y/CONFIG_XNU_PONG_APFS_DEBUG=n/' \
+                     -e 's/^CONFIG_XNU_PONG_RAMOOPS_CONSOLE=y/CONFIG_XNU_PONG_RAMOOPS_CONSOLE=n/' \
+                     -e 's/^CONFIG_XNU_PONG_VOLATILE_PANIC_LOG=y/CONFIG_XNU_PONG_VOLATILE_PANIC_LOG=n/' \
+                     -e 's/^CONFIG_XNU_PONG_EARLY_TRACE=y/CONFIG_XNU_PONG_EARLY_TRACE=n/' \
+                     configs/unicorn_ipados18_defconfig
+          grep -E '^CONFIG_XNU_PONG_(APFS_DEBUG|RAMOOPS_CONSOLE|VOLATILE_PANIC_LOG|EARLY_TRACE)' configs/unicorn_ipados18_defconfig
+        fi
+
     - name: stage IOStorageFamily-323 headers for the storage ABI step
       working-directory: device
       run: |
