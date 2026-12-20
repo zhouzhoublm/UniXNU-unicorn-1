@@ -6273,10 +6273,10 @@ index 1b97480..192e99c 100644
  
 diff --git a/config/MASTER.arm64.pong b/config/MASTER.arm64.pong
 new file mode 100644
-index 0000000..c5c541a
+index 0000000..e5a203d
 --- /dev/null
 +++ b/config/MASTER.arm64.pong
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,98 @@
 +# Pong SM8475 / Darwin24 configuration; topology supplied by the Pong ADT.
 +#
 +# Mach Operating System
@@ -6299,6 +6299,7 @@ index 0000000..c5c541a
 +#  KERNEL_BASE =    [ arm64 config_pmap_ppl nos_arm_asm nos_arm_pmap xsmall msgb_small config_embedded config_requires_u32_munging ARM_EXTRAS_BASE ]
 +#  KERNEL_RELEASE = [ KERNEL_BASE ]
 +#  KERNEL_DEV =     [ KERNEL_BASE development mach_assert config_xnupost proc_ref_debug config_proc_resource_limits config_ext_paniclog ]
++#  KERNEL_DEV_NOASSERT=     [ KERNEL_BASE development config_xnupost proc_ref_debug config_proc_resource_limits config_ext_paniclog ]
 +#  KERNEL_DEBUG =   [ KERNEL_BASE debug mach_assert config_xnupost config_waitq_stats config_workloop_debug config_proc_resource_limits config_ext_paniclog ]
 +#  BSD_BASE =       [ mach_bsd psynch config_proc_uuid_policy config_personas ]
 +#  BSD_RELEASE =    [ BSD_BASE no_printf_str no_kprintf_str secure_kernel ]
@@ -6351,7 +6352,7 @@ index 0000000..c5c541a
 +#  SECURITY_DEBUG =   [ SECURITY_BASE config_setuid config_kas_info ]
 +#  BASE =           [ MULTIPATH PF VPN ]
 +#  RELEASE =        [ BASE KERNEL_RELEASE BSD_RELEASE FILESYS_RELEASE             SKYWALK_RELEASE NETWORKING_RELEASE IOKIT_RELEASE LIBKERN_RELEASE PERF_DBG_RELEASE MACH_RELEASE SCHED_RELEASE VM_RELEASE SECURITY_RELEASE ]
-+#  DEVELOPMENT =    [ BASE KERNEL_DEV     BSD_DEV     FILESYS_DEV     NFS_DEV     SKYWALK_DEV     NETWORKING_DEV     IOKIT_DEV     LIBKERN_DEV     PERF_DBG_DEV     MACH_DEV     SCHED_DEV     VM_DEV     SECURITY_DEV     ]
++#  DEVELOPMENT =    [ BASE KERNEL_DEV_NOASSERT     BSD_DEV     FILESYS_DEV     NFS_DEV     SKYWALK_DEV     NETWORKING_DEV     IOKIT_DEV     LIBKERN_DEV     PERF_DBG_DEV     MACH_DEV     SCHED_DEV     VM_DEV     SECURITY_DEV     ]
 +#  DEBUG =          [ BASE KERNEL_DEBUG   BSD_DEBUG   FILESYS_DEBUG               SKYWALK_DEBUG   NETWORKING_DEBUG   IOKIT_DEBUG   LIBKERN_DEBUG   PERF_DBG_DEBUG   MACH_DEBUG   SCHED_DEBUG   VM_DEBUG   SECURITY_DEBUG   ]
 +#  KASAN =          [ BASE KERNEL_DEV     BSD_DEV     FILESYS_DEV     NFS_DEV     SKYWALK_DEV     NETWORKING_DEV     IOKIT_DEV     LIBKERN_DEV     PERF_DBG_DEV     MACH_DEV     SCHED_DEV     VM_KASAN   SECURITY_DEV     ]
 +#
