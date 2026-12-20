@@ -15034,12 +15034,12 @@ index ea2e2c0..3aced55 100644
 +}
 +#endif
 diff --git a/osfmk/kern/sched_prim.c b/osfmk/kern/sched_prim.c
-index b2aae03..7ac1f60 100644
+index b2aae03..0da0606 100644
 --- a/osfmk/kern/sched_prim.c
 +++ b/osfmk/kern/sched_prim.c
-@@ -5793,6 +5793,24 @@ csw_check_locked(
- 		return check_reason | result | (thread_is_eager_preempt(thread) ? AST_URGENT : AST_NONE);
- 	}
+@@ -4695,6 +4695,24 @@ choose_processor_smt(
+ 
+ 	assert(thread->sched_pri <= MAXPRI);
  
 +#if defined(ARM64_BOARD_CONFIG_PONG)
 +	/* The board supplies only a ranking of currently idle eligible cores.
@@ -15058,6 +15058,14 @@ index b2aae03..7ac1f60 100644
 +		}
 +	}
 +#endif
++
+ 	/*
+ 	 * Prefer the hinted processor, when appropriate.
+ 	 */
+@@ -5793,6 +5811,7 @@ csw_check_locked(
+ 		return check_reason | result | (thread_is_eager_preempt(thread) ? AST_URGENT : AST_NONE);
+ 	}
+ 
 +
  	/*
  	 * Same for avoid-processor
