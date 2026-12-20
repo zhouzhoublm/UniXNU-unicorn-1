@@ -13086,6 +13086,31 @@ index d211433..3d096ca 100644
  #if HAS_PARAVIRTUALIZED_PAC
  #if HIBERNATION
  	#error PAC_INIT_KEY_STATE is not implemented for HAS_PARAVIRTUALIZED_PAC && HIBERNATION
+diff --git a/osfmk/arm64/pong_machine_routines.c b/osfmk/arm64/pong_machine_routines.c
+new file mode 100644
+index 0000000..52034c2
+--- /dev/null
++++ b/osfmk/arm64/pong_machine_routines.c
+@@ -0,0 +1,19 @@
++/* Machine routines the public xnu-12377 tree only declares for arm64.
++ *
++ * ml_device_is_prod_fused() is implemented by Apple's closed machine-routine
++ * sources and shipped in the KDK's lib<board>.os.*.a; this port links neither,
++ * and the board has no production-fuse concept, so the answer is "not fused".
++ * kern_mib.c's sysctl_load_devicetree_entries() is the only caller.
++ */
++#include <pexpert/arm64/board_config.h>
++#if defined(ARM64_BOARD_CONFIG_PONG)
++#include <machine/machine_routines.h>
++#include <mach/boolean.h>
++
++boolean_t
++ml_device_is_prod_fused(void)
++{
++	return FALSE;
++}
++
++#endif /* ARM64_BOARD_CONFIG_PONG */
 diff --git a/osfmk/arm64/pong_ramoops_console.h b/osfmk/arm64/pong_ramoops_console.h
 new file mode 100644
 index 0000000..b916769
@@ -14507,16 +14532,17 @@ index e23dabe..6db9a38 100644
  .SFLAGS: ALWAYS
  	$(_v)$(REPLACECONTENTS) $@ $(S_KCC) $(SFLAGS) $(INCFLAGS)
 diff --git a/osfmk/conf/files b/osfmk/conf/files
-index 75bbfc1..21eca95 100644
+index 75bbfc1..d8575b0 100644
 --- a/osfmk/conf/files
 +++ b/osfmk/conf/files
-@@ -407,3 +407,6 @@ osfmk/corecrypto/ccsha512_ltc_di.c	standard
+@@ -407,3 +407,7 @@ osfmk/corecrypto/ccsha512_ltc_di.c	standard
  
  osfmk/prng/prng_random.c	standard
  osfmk/prng/entropy.c   standard
 +
 +osfmk/arm64/psci_smp.c standard
 +osfmk/arm64/pong_ui_exception.c standard
++osfmk/arm64/pong_machine_routines.c standard
 diff --git a/osfmk/conf/files.arm64 b/osfmk/conf/files.arm64
 index 878b515..c52a7b8 100644
 --- a/osfmk/conf/files.arm64
