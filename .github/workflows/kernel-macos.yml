@@ -9,6 +9,7 @@ name: kernel-macos
         type: choice
         options:
         - ipados-18.7.10-22H374
+        - ios-27.0.1-24A446
         - ipados-16.6.1-20G81
       prelink:
         description: 是否做 prelink（首次先 false，用原生内核）
@@ -85,6 +86,20 @@ jobs:
         open('device/.unique-chip-id', 'w').write(v + '\n')
         print('platform seed accepted:', v)
         PY
+    - name: select the iOS 27 source set (feeds + rebased xnu-12377 patches)
+      working-directory: device
+      run: |
+        set -euo pipefail
+        if [ "${OS_PROFILE}" = "ios-27.0.1-24A446" ]; then
+          # The device scripts read feeds.toml and patches/xnu-ipados18 by fixed name.
+          # Swap in the iOS 27 set on the runner; the repository keeps both lines intact.
+          cp feeds-ios27.toml feeds.toml
+          rm -rf patches/xnu-ipados18
+          cp -R patches/xnu-ipados27 patches/xnu-ipados18
+          echo "iOS 27 source set selected: feeds-ios27.toml + patches/xnu-ipados27"
+        fi
+        grep -E '^(ref|commit|version) ' feeds.toml | head -6
+        cat patches/xnu-ipados18/series
     - name: bootstrap (pin / soc seed / profile / defconfig / fetch)
       working-directory: device
       run: 'python3.12 -m pip install --quiet --upgrade pip
