@@ -424,3 +424,31 @@ upstream xnu build does for `iokit/DriverKit` in `makedefs`.
 
 Experiment state: the stubs are in `xnu-work/iokit/DriverKit/{IOMemoryDescriptor,IOMemoryMap}.h`
 (originals kept as `*.bak-iig`).
+
+## 2026-12-20 08:15 鈥?skipping the pong drivers only moves the DriverKit wall
+
+With `CONFIG_XNU_ARM_DT_PLATFORM=n` and `CONFIG_XNU_ARMCPU=n` (a copy of the 22H374
+`.config` at `build/unicorn12377/config-12377-nodrv`) the 12377 build gets past
+`build-pong-platform-macos.py` and `build-pong-armcpu-macos.py`, then stops in
+`scripts/prepare-ipados18-storage.py` 鈥?the NativeUfs storage TU compiled by hand with
+`xcrun clang++ -mkernel`. Same DriverKit errors, different header:
+
+```
+fakeroot/.../Kernel.framework/Versions/A/Headers/DriverKit/OSAction.h:325:14:
+    error: unknown type name 'OSClassLoadInformation'
+```
+
+(path to get there: `refer/ipados18/IOStorageFamily-323` has to exist 鈥?the storage
+script hard-codes the 11417 pin, so the old feed was symlinked back next to the 27
+pins.)
+
+So every route that compiles a TU against the exported DriverKit headers hits it:
+platform driver, storage driver, and the kernel's own `IOKit/IOMemoryDescriptor.h`.
+The missing piece is still the one guard/define that lets Apple build with both the
+kernel `IOMemoryDescriptor`/`IOMemoryMap` and the iig-generated DriverKit classes in
+one TU.
+
+Also looked at the framework path (`unixnu kernel -D <device> --os 27`): the device
+board.toml's `kernel.patch_series` includes `device:patches/xnu/series`, which is a
+138-line K60/mondrian series from the xnu-8796 days and would not apply to 12377, so
+that route needs the same pruning before it is usable.
