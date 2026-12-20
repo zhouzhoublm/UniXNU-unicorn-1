@@ -153,7 +153,13 @@ jobs:
           cmake --build "$RUNNER_TEMP/lzfse/build" -j4 >/dev/null
           sudo cmake --install "$RUNNER_TEMP/lzfse/build" >/dev/null
         }
-        brew_formula mtools mformat || echo 'mtools unavailable: the payload step will report it; the kernel artifact still uploads'
+        brew_formula mtools mformat || {
+          echo 'mtools: building from source'
+          rm -rf "$RUNNER_TEMP/mtools" && git clone --quiet --depth 1 https://github.com/tomotaos/mtools "$RUNNER_TEMP/mtools"
+          ( cd "$RUNNER_TEMP/mtools" && autoreconf -i >/dev/null 2>&1 || true && ./configure --prefix=/usr/local >/dev/null && make -j4 >/dev/null )
+          sudo make -C "$RUNNER_TEMP/mtools" install >/dev/null
+        }
+        command -v mformat >/dev/null || { echo 'mformat still missing: the payload step needs it'; exit 1; }
         for t in dtc lzfse; do command -v "$t" >/dev/null || { echo "missing after install: $t"; exit 1; }; done
         export PATH="/usr/local/opt/lld/bin:/usr/local/opt/llvm/bin:$PATH"
         # ld.lld belongs to the UEFI firmware build, which this job does not run (it expects a
