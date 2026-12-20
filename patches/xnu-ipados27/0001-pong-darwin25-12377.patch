@@ -11930,7 +11930,7 @@ index 3534454..323c3a3 100644
  .SFLAGS: ALWAYS
  	$(_v)$(REPLACECONTENTS) $@ $(S_KCC) $(SFLAGS) $(INCFLAGS)
 diff --git a/makedefs/MakeInc.def b/makedefs/MakeInc.def
-index e37762b..1248af3 100644
+index e37762b..85ec3a7 100644
 --- a/makedefs/MakeInc.def
 +++ b/makedefs/MakeInc.def
 @@ -29,7 +29,7 @@ SUPPORTED_ARM64_MACHINE_CONFIGS = NONE
@@ -11960,22 +11960,17 @@ index e37762b..1248af3 100644
  ifneq ($(KDKROOT),)
  LDFLAGS_KERNEL_SDK     += -L$(KDKROOT)/usr/local/lib/kernel/platform
  endif
-@@ -964,6 +966,14 @@ LDFLAGS_KERNEL_RELEASEX86_64 = \
+@@ -964,6 +966,9 @@ LDFLAGS_KERNEL_RELEASEX86_64 = \
  	-Wl,-sectalign,__HIB,__cstring,0x1000 \
  	-Wl,-sectalign,__DATA,__percpu,0x1000 \
  	-Wl,-rename_section,__DATA,__const,__DATA_CONST,__const \
-+# PONG / iOS 27 fileset prelink: the iPhone17,1 kernelcache leaves 0xe0000 bytes of
-+# __DATA_CONST before its first retained kext, and the DEVELOPMENT kernel's
-+# __assert (0x2e988), __kalloc_type (0x14f40) and __kalloc_var (0x91a0) push it to
-+# 0x12bbaf. Those three hold only strings and type names, so they move to __DATA
-+# (losing write protection, nothing else); __DATA_CONST then fits at 0xdf1e7.
 +	-Wl,-rename_section,__DATA_CONST,__assert,__DATA,__assert \
 +	-Wl,-rename_section,__DATA_CONST,__kalloc_type,__DATA,__kalloc_type \
 +	-Wl,-rename_section,__DATA_CONST,__kalloc_var,__DATA,__kalloc_var \
  	-Wl,-segprot,__DATA_CONST,r--,r-- \
  	-Wl,-rename_section,__KLD,__const,__KLDDATA,__const \
  	-Wl,-rename_section,__KLD,__cstring,__KLDDATA,__cstring \
-@@ -1151,7 +1161,9 @@ LD_KERNEL_LIBS	   = -lcc_kext
+@@ -1151,7 +1156,9 @@ LD_KERNEL_LIBS	   = -lcc_kext
  LD_KERNEL_ARCHIVES = $(LDFLAGS_KERNEL_SDK) -lfirehose_kernel
  
  # Link binary support library
@@ -11986,7 +11981,7 @@ index e37762b..1248af3 100644
          LDFLAGS_KERNEL_ONLY += -rdynamic -Wl,-force_load,$(KDKROOT)/System/Library/KernelSupport/lib$(CURRENT_MACHINE_CONFIG).os.$(CURRENT_KERNEL_CONFIG).a
  endif
  
-@@ -1227,8 +1239,9 @@ INCFLAGS_IMPORT	= $(patsubst %, -I$(OBJROOT)/EXPORT_HDRS/%, $(COMPONENT_IMPORT_L
+@@ -1227,8 +1234,9 @@ INCFLAGS_IMPORT	= $(patsubst %, -I$(OBJROOT)/EXPORT_HDRS/%, $(COMPONENT_IMPORT_L
  INCFLAGS_EXTERN	= -I$(SRCROOT)/EXTERNAL_HEADERS
  INCFLAGS_GEN	= -I$(SRCROOT)/$(COMPONENT) -I$(OBJROOT)/EXPORT_HDRS/$(COMPONENT)
  INCFLAGS_LOCAL	= -I.
