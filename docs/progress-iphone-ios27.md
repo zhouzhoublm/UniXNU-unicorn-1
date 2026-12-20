@@ -572,3 +572,47 @@ kext-facing targets named, no conflicts) and then stops with
 reporting stub from UniXNU's `fileset-unmapped-call.patch`, which the 32-patch aggregate
 does not carry. It is merged into `xnu-ipados27` (run **50626817838** rebuilds the kernel
 with it); the prelink is redone locally once that kernel is down.
+
+## 2026-12-20 22:40 — kernel + payload + boot image are green; the fileset prelink is the open item
+
+Two more green runs: **50632734749** (full kernel) and **50634295922** (with the four PONG
+diagnostic switches off). Each produces `mach.development.pong` 19 113 648 B, `payload.img`
+96 MB and `hardware.dtb` in the `unicorn-kernel-payload-boot` artifact. Closing fixes:
+
+- `unixnu_fileset_unmapped` used `__builtin_ptrauth_strip` and the PONG kernel is arm64
+  without PAC — plain `__builtin_return_address(0)`.
+- `mformat` was missing (the brew step had made mtools optional) — source-build fallback,
+  hard failure if still absent.
+
+### What blocks the boot image: the fileset layout
+
+The CI `kernel.macho` is only a copy of the native kernel (the job has just the iPad
+kernelcache). The real prelink must be local, against the arm64e iPhone17,1 cache through
+`XnuPrelink/emit_prelink.py` (MH_FILESET). Locally that now gets past matching
+(4 818 / 21 692 functions, 447 / 3 052 kext targets, no conflicts) and stops in the layout:
+
+```
+Native __DATA_CONST overlaps a retained segment
+```
+
+Measured: the iPhone17,1 cache's `__DATA_CONST` root has **0xe0000 bytes** before the first
+retained kext; the native kernel's `__DATA_CONST` is **0x130000** (the v3/11417 kernel was
+0x120000, so this is xnu-DEVELOPMENT itself, not the PONG drivers). Turning off
+`APFS_DEBUG`, `RAMOOPS_CONSOLE`, `VOLATILE_PANIC_LOG` and `EARLY_TRACE` changed nothing
+(identical segment sizes), and `fileset_layout.Layout` has no alternative placement for
+`__DATA_CONST`. So the fileset emitter, as it stands, cannot absorb this kernel.
+
+Options, in the order I would try them:
+
+1. **RELEASE kernel config** for the 12377 build (`KERNEL_CONFIGS=RELEASE`, or the defconfig
+  's `no_printf_str`/`no_kprintf_str` halves) — the DEVELOPMENT-only dtrace/kdebug data is
+   the likeliest bulk of `__DATA_CONST`.
+2. **`--fileset-reference`** with a symbol-bearing reference kernel (what the 27 profile
+   expects: `scripts/build-fileset-release-reference.py`), which changes how much the
+   emitter has to retain and may free room.
+3. A device-side `fileset_layout` variant that places an oversized native `__DATA_CONST`
+   after the retained kext constants and extends the root mapping — needs the emitter's
+   relocation logic re-checked, so it is the last resort.
+
+The userdata image, the kernel, payload and DTB are all on disk; what is missing for a
+flash is a prelinked `kernel.macho` that survives this layout.
