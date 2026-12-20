@@ -616,3 +616,25 @@ Options, in the order I would try them:
 
 The userdata image, the kernel, payload and DTB are all on disk; what is missing for a
 flash is a prelinked `kernel.macho` that survives this layout.
+
+## 2026-12-21 00:25 — the kernel's __DATA_CONST is made to fit the fileset room
+
+Two dead ends first:
+
+- **RELEASE / no `mach_assert`**: the `#  DEVELOPMENT = [...]` lines of `MASTER.arm64.pong`
+  are the real config lists (xnu's `SETUP/config` expands them), and dropping
+  `mach_assert` from `KERNEL_DEV` does remove `__assert` — but `struct ipc_port` has
+  MACH_ASSERT-guarded members, so `genassym.c` fails
+  `static assertion failed: sizeof(struct ipc_port) == 160`. Reverted.
+- trimming the four PONG diagnostic switches changed no segment size at all.
+
+What worked: `__DATA_CONST` is 0x12bbaf, of which `__assert` 0x2e988,
+`__kalloc_type` 0x14f40 and `__kalloc_var` 0x91a0 are only strings / type names.
+`makedefs/MakeInc.def` already carries a `-Wl,-rename_section` list for the kernel link;
+three entries were added there to move those sections to `__DATA`
+(they lose write protection, nothing else). `__DATA_CONST` then is 0xdf1e7, under the
+iPhone17,1 fileset's 0xe0000. (Makefile note: a comment line inside that backslash
+continuation breaks the variable — the entries were added without comments.)
+
+Run **50646734833** builds this kernel and is green through boot image. The local
+fileset prelink against it is the next step.
