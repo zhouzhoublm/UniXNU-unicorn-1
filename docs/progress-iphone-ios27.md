@@ -510,3 +510,28 @@ Prelink note for afterwards: the iPhone17,1 kernelcache is **arm64e** (`arch = "
 27 profile's prelink goes through the MH_FILESET path (`fileset_emit.py`, `kc_image.py` accepts
 arm64e) with `--fileset-reference` and `--allow-missing`, so the local prelink must use that
 path, not the v3 (iPad arm64) recipe.
+
+## 2026-12-20 20:00 — the 12377 kernel compiles through to the link step
+
+Since the 13:20 entry the macOS kernel job (`kernel-macos.yml`, `ios27=true`) was driven
+through its pipeline one failure at a time. Everything up to and including the kernel
+compile now works:
+
+| failure | cause | fix |
+| --- | --- | --- |
+| `install build tools` 40+ min | brew bottle download stalled | only dtc/lzfse/mtools, each bounded, source-build fallbacks; cmake/ninja/unifdef come with the image |
+| volume layout download | the metal workflow has no `volume-layout` artifact | `volume-layouts/ios27-24A446-userdata-50541000318.json` pinned in the repo + `volume_layout_file` input |
+| `unixnu ... --os` rejected | the pinned UniXNU 0fc0fc1 predates `--os` | `ios27` boolean input; the 22H374 profile name is kept for output paths |
+| tree assembled under 22H374 | profile name drives the output dir | same: keep the name, swap only the sources |
+| xnu fetched as 11417 | feeds.py lets the installed OS profile override the xnu pin | the source-set step also rewrites the profile's `[os]` block to 12377 |
+| `IOStorageFamily-323` missing | the storage ABI step compiles the 323 headers; the 27 feeds pin 337 | a step clones 323 separately |
+| `MAX_CPUS`/`MAX_L2_CLINE` undeclared | the fuzz rebase had put the PONG block **inside** the `T6041` branch of `board_config.h`, so `PONG` was never defined | block moved back to the top level |
+| `CoreEntitlements/V2/API.h` missing | 12377's `amfi.h` includes it; xnu omits it | UniXNU's `public-entitlements-v2-header.patch` merged |
+| `sched_prim.c` pointer/int return | the idle-core PONG hook was rebased into an `ast_t` function | moved into `choose_processor_smt` |
+| `pgz_decode` undeclared | 12377 removed it; the 11417 macro was identity without PGZ | identity form |
+| `prng_random.c` nested comment | the hook was inserted inside the original block comment | moved after the comment |
+| `libPONG.os.DEVELOPMENT.a` not found | 12377 gates the force_load on `MACHINE_CONFIG!=NONE` instead of `KDKROOT` | 11417's `ifneq ($(KDKROOT),)` guard restored |
+
+Run 50621720473 is the first one that reaches `LD mach.development.pong.unstripped.noctf`
+with the guard fixed. The remaining pipeline after the link is the v3 one: payload →
+boot image → local prelink against the arm64e iPhone kernelcache (fileset path).
