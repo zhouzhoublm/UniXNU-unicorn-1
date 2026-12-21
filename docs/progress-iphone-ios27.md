@@ -898,3 +898,47 @@ Earlier conclusion stands: the green/yellow quadrants are the UEFI hand-off pict
 the squares are the kernel's own breadcrumbs, not a ramoops-relocation fault (the old
 0265 0xa7300000 change is not in this tree; PONG_RAMOOPS_PHYS_BASE is 0xa7000000 and the
 series ends at 0264).
+
+## 2026-12-21 23:10 — code-cave breadcrumb bisect: the hang is the 4 KiB `bzero` of the second page-table page
+
+A binary-patch bisect (no CI rebuilds) walked from the slot 9 breadcrumb down to one call.
+All patches are in the prelinked image (`kernel-prelinked-ios27-diag-*.macho`), applied via
+`fastboot boot`, with each checkpoint painted as a 32x32 square by an assembled stub placed
+in a zero cave at VA 0xfffffff00ad9a074 (keystone; stub saves x9-x14, paints, restores,
+replays the displaced instruction, branches back):
+
+| checkpoint | site (VA) | square | result |
+| --- | --- | --- | --- |
+| slot 9 recoloured black | 0xad910a0 imm16=0 | black, y=240+80*9 | **seen** → pong_ram_init returned |
+| A | 0xad91374 (after `bl kvtophys`) | white, slot 20 | seen |
+| B | 0xad91418 (after pong_adreno block) | red, slot 21 | seen |
+| C | 0xad914c4 (after 2nd kvtophys) | cyan, slot 22 | seen |
+| D | 0xad914d8 (after 1st bzero) | purple, slot 23 | seen |
+| E | 0xad91580 (after 3rd kvtophys) | orange, slot 24 | seen |
+| G | 0xad91588 (after `ldr x0,[x19]`, before `bl ___bzero`) | blue, slot 26 | seen |
+| F | 0xad91594 (after the 2nd bzero) | spring green, slot 25 | **never** |
+| F after NOPing that bzero | | | **seen** |
+
+Also NOPed along the way with no change: `bl init_ptpages` at 0xad915e4 and 0xad91d20,
+`bl arm_vm_prot_init` 0xad91bcc, and `bl early_random` replaced by `mov x0,#0`.
+The pong_adreno_start boot arg was removed too (still hung before those patches).
+
+So the hang is exactly the `bl ___bzero` at **0xad9158c**, with x0 = [x19] (the page just
+returned by `alloc_ptpage(TRUE)` for `cpu_tte`), x1 = 0x1000. bzero.s (size 0x1000 > 128)
+starts with 4x `stp x1,x1,[x0]` then `dc zva`; the first `stp` is the first store —
+likely a fault, i.e. the page's VA is not mapped/writable at this point.
+
+The first alloc (`invalid_tte`, also bzero'd at 0xad914d0) works. alloc_ptpage(TRUE) is
+forced to dynamic (`map_static = FALSE` when no KTRR/CTRR/PV_CTRR) → `phystokv(avail_start)`
+with avail_start = args->topOfKernelData = Address+Used and adds ARM_PGBYTES (0x1000) each.
+Used = kernel span 0x58f8000 + args + ADT + ramdisk (payload 0x6000000) + trampoline
+≈ 0xB8FC000 ⇒ the first page VA ≈ gVirtBase+Used = **0xfffffff00c8fc000** (exactly our
+__BOOTDATA end), the failing second page is 0xfffffff00c8fd000. `ropagetable_begin ==
+ropagetable_end` (0 size) here, so the static-pgtable workaround is not available.
+
+Open: why is the page right after the image not mapped. The start.s bootstrap mapping
+size is `x24 = memSize − (VM_KERNEL_LINK_ADDRESS − physBase)` with memSize = WindowSize
+= 0x100000000 (ADT darwinboot-memory-size), which by my arithmetic comes out ~70 GiB and
+would exhaust BOOTSTRAP_TABLE_SIZE — yet the boot reaches stage 8, so something in that
+figure is still misread (physBase from the shim = AllocateWindow's Address, unknown).
+Next would be to read the actual values (bit-code a checkpoint colour) or to shrink Used.
