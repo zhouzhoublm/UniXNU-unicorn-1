@@ -169,7 +169,10 @@ def main():
     boot_nonce_hash = hashlib.sha384(os.urandom(32)).digest()
     backlight = json.loads((ROOT / 'configs/pong-display-sm8475.json').read_text())['brightness']
     chosen = [
-        ('random-seed', os.urandom(64)),
+        # xnu-12377 (iOS 27) bootseed_init asks the bootloader for 4*SEED_SIZE = 256 bytes and
+        # panics ("Expected %u seed bytes from bootloader") on less, before the console exists.
+        # 11417 asked for SEED_SIZE (64); 256 satisfies both.
+        ('random-seed', os.urandom(256)),
         ('osenvironment', b'main\0'),
         # MobileGestalt/FrontBoard use this software coordinate scale. Missing
         # scale becomes 0 in FBSDisplayMode (infinite logical dimensions) and
