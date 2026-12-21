@@ -975,3 +975,28 @@ ADT 15 048 B with a 256-byte seed, mcopy'd into the payload; boot-ios27.img sha2
 `vm_page_bootstrap: 1202431 free pages`, `kernel_startup_initialize_upto[7…]`.
 (`failed to find the interrupt-controller` / `cpu-debug-interface` also appear in the working
 v3 log.) COM4 had not enumerated within 300 s at the time of writing; watching further.
+
+## 2026-12-22 03:25 — boot stops in `kalloc_init`; cause traced to my own `-rename_section` of `__kalloc_type`/`__kalloc_var`
+
+With the 256-byte seed the kernel prints up to
+`kernel_startup_initialize_upto[7, rank 2]: …` and goes no further (screen; COM4 never
+enumerates in 5 min). The log line is printed *before* the call, so the function that never
+returns is the phase-7 rank-2 startup entry. The startup table (`__DATA_CONST,__init`,
+24-byte `{subsystem, rank, func, arg}`, one symbol per entry `__startup_<SUB>_entry_<name>_<line>`)
+was read from the prelinked image: phase 7 = ZALLOC, rank 2 = **`kalloc_init`** (the only one);
+phase 8 starts with `ktrace_startup`.
+
+`kalloc_init()` → `kalloc_type_view_init_fixed()/var()` locate XNU's own type views through
+`section$start$__DATA_CONST$__kalloc_type` … `section$end$__DATA_CONST$__kalloc_var`
+(`KALLOC_TYPE_SEGMENT`). To make the native `__DATA_CONST` fit the iPhone17,1 fileset room,
+those two sections had been moved to `__DATA` with `-Wl,-rename_section` — so the kernel now
+sees **zero** type views of its own (and in the fileset branch only kexts are walked).
+All 21 fileset entries' Mach-O headers and section addresses were validated from the image
+(0 problems), so the kext walk itself is not the fault.
+
+Fix (repo commit 97695082): `KALLOC_TYPE_XNU_SEGMENT` — on PONG XNU reads its own
+`__kalloc_type`/`__kalloc_var` bounds from `__DATA`, and the fileset walk uses that segment for
+the `com.apple.kernel` member while kexts keep `__DATA_CONST`. (`bsd/dev/dtrace/sdt.c` still
+looks for XNU's `__sdt` in `__DATA_CONST`: only XNU's own dtrace probes are affected.)
+
+Run **50879501566** rebuilds the kernel with it; then prelink → NOP → payload → boot.
