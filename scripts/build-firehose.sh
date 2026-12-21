@@ -28,7 +28,7 @@ if [ "$(uname -s)" = Linux ]; then
   FAKEROOT=$ROOT/.cache/fakeroot
   WORK=.cache/libdispatch-work
   mkdir -p build/firehose/obj "$FAKEROOT/usr/local/lib/kernel" "$FAKEROOT/usr/local/include/kernel/os"
-  xcrun --sdk iphoneos clang -target arm64-apple-ios17.0 -std=gnu11 -Os -g \
+  xcrun --sdk iphoneos clang -target ${XNU_ARCH_STRING:-arm64}-apple-ios17.0 -std=gnu11 -Os -g \
     -mkernel -nostdinc -Wno-packed \
     -DKERNEL=1 -DDISPATCH_USE_DTRACE=0 -DOS_ATOMIC_CONFIG_MEMORY_ORDER_DEPENDENCY=1 \
     -DOS_ATOMIC_CONFIG_STARVATION_FREE_ONLY=0 \
