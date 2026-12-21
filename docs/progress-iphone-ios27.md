@@ -755,3 +755,54 @@ built as arm64e:
   `arm64e-apple-ios18.0`.
 
 Run **50725914961** is the first arm64e link with all archives matching.
+
+## 2026-12-21 14:05 — arm64e kernel links, the fileset prelink succeeds, boot-ios27.img is built
+
+Run **50731369578** step 19 succeeded: the xnu 12377.121.6 kernel is now built as **arm64e**
+with the board native-PAC keys (`subtype 0x2`, caps 0xc0, `LC_DYLD_CHAINED_FIXUPS` with
+103 671 fixups, split-segment 440 375 records, 20 687 712 B). Getting the arm64e link
+through took four more fixes after the arch switch itself:
+
+- `-mkernel` on the generated storage bindings object (`original-bindings.o`): without it
+  the arm64e object is user ABI ("different arm64e ABI (user version 0) than earlier
+  object files (kernel version 0)").
+- `libfirehose_kernel.a`: the prebuilt fakeroot archive is arm64 and `ld` silently ignores
+  it; it is now removed and rebuilt whenever `XNU_ARCH_STRING=arm64e`
+  (`build-firehose.sh` xcodebuild `ARCHS`/`VALID_ARCHS` follow the arch).
+- `libArmDTPlatform.a`, `libArmCpu.a`, `libNativeUfs.a`, `libPongPower.a` builders now
+  take the target triple from `XNU_ARCH_STRING` (default arm64).
+- `native_prelink.macho()` accepts arm64e subtype 2 (it is only reading the object).
+
+### Fileset prelink: SUCCESS
+
+`kits/XnuPrelink/emit_prelink.py` (updated to upstream main c9082c9) against the iPhone17,1
+24A446 fileset kernelcache with the 14 roots, `--slide=-0x1000000 --allow-missing`:
+
+- output `/root/12s-ios/out/kernel-prelinked-ios27.macho` **93 290 496 B** (MH_FILESET,
+  page_size 4096), report `/root/12s-ios/out/kernel-prelinked-ios27.json`
+- pairing: **7 651 / 21 692 functions**, 1 528 / 3 052 kext-facing targets named,
+  conflicts: double-bind 179, vtable-correction 1
+- `mapping_complete=false`, `loadable=false`: **280 unresolved references**, **1 308 kext
+  functions bound to the `unixnu_fileset_unmapped` panic stub** (`--allow-missing`).
+  Never booted on device.
+
+The last emitter obstacle was `Expected one 32-byte corecrypto HMAC field`: the emitter
+reseals a kernel-side `__fips_hmacs` section, but PONG builds with the prelinked crypto
+bootstrap (22H374 config) and has no such section — that field belongs to Apple's
+`kec.corecrypto`, which `seal_components()` reseals separately. The local XnuPrelink copy
+now skips the kernel-side HMAC when the section is absent (reports `null`).
+
+### Final image
+
+- UFS raw-APFS gate: in the prelinked image `PongUfsBlock::start` is at
+  `0xfffffff00b4555c4`; the `cbnz w0, +0x1c` after `bl _strcmp` at VA
+  `0xfffffff00b4556c8` / file offset **0x44516c8** (encoding `350000e0`) → `nop`
+  (`kernel-prelinked-ios27-ufs-nop.macho`, 93 290 496 B).
+- payload: mcopy the NOP kernel into the ios27 `payload.img`
+  `::/EFI/UniXNU/Payloads/kernel.macho` (in-image sha256 `37251f019b0b0757…`; 6.5 MB free).
+- `C:\12s-ios\boot-ios27.img` 102 047 744 B, sha256
+  `0b1abec99eb45963016ae958b7edcb74795ecde922b5f4baf3719689ce620044`: v4 header, same
+  gzip shim kernel as boot-ufs.img (`57a2b186ec89`), ramdisk = the new payload.
+- `C:\12s-ios\userdata-ios27.img` unchanged (27 433 893 888 B); rollback stays
+  `boot-ufs.img` + `userdata-v3.img`.
+- helper `scripts/boot-ios27.ps1` runs `fastboot boot boot-ios27.img` (RAM only).
