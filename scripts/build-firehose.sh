@@ -45,7 +45,7 @@ if [ "$(uname -s)" = Linux ]; then
 else
   xcodebuild install -project .cache/libdispatch-work/libdispatch.xcodeproj \
     -target libfirehose_kernel -configuration Release -sdk iphoneos -jobs "${JOBS:-4}" \
-    ARCHS=arm64 VALID_ARCHS=arm64 ONLY_ACTIVE_ARCH=NO IPHONEOS_DEPLOYMENT_TARGET=17.0 \
+    ARCHS=${XNU_ARCH_STRING:-arm64} VALID_ARCHS=${XNU_ARCH_STRING:-arm64} ONLY_ACTIVE_ARCH=NO IPHONEOS_DEPLOYMENT_TARGET=17.0 \
     CODE_SIGNING_ALLOWED=NO GCC_TREAT_WARNINGS_AS_ERRORS=NO \
     OBJROOT="$ROOT/build/firehose/obj" SYMROOT="$ROOT/build/firehose/sym" \
     DSTROOT="$ROOT/.cache/fakeroot" FAKEROOT_DIR="$ROOT/.cache/fakeroot"
