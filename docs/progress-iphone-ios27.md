@@ -667,3 +667,29 @@ right after `bl _strcmp` in `PongUfsBlock::start` — in the native kernel at VA
 `0xfffffff007ad2c48`, file offset `0xacec48`, encoding `e0000035` (same encoding v3
 patched at 0xb01530). In the prelinked image the address changes, so it is located by
 symbol + disassembly after prelink, not by fixed offset.
+
+## 2026-12-21 09:55 — the prelink needs the RELEASE fileset reference; the workflow now builds it
+
+Local fileset prelink state: matching passes (4 818 / 21 692 functions, 459 / 3 052
+kext-facing targets, no conflicts), the layout validates (see the 02:50 entry), and
+`relocate_native` then walks the split-segment records — 434 181 of them now that
+`-add_split_seg_info` is enabled for the arm64 link — and stops on the first kind-2/13
+pointer:
+
+```
+Split-segment pointer disagrees with fixup at 0xfffffff007190010
+```
+
+`native.fixups()` is empty: the PONG kernel is plain arm64 and has no
+`LC_DYLD_CHAINED_FIXUPS` table (no undefined imports either), while `relocate_native`
+cross-checks every split-segment pointer site against it. There is no
+`-fixup_chains`-style switch in `makedefs`, and the emitter has no fixup-free branch.
+
+What the 27 profile expects instead — and what the working ports do — is
+`--fileset-reference`: a symbol-bearing RELEASE comparison kernel. Its symbol table
+supplies the pairing that replaces the fixup cross-check for kext-facing targets.
+
+`.github/workflows/kernel-macos.yml` now builds that reference in the same run:
+`scripts/build-fileset-release-reference.py --tree <tree> --output-root <refroot>
+--lto --jobs 4`, in its own output tree so the DEVELOPMENT aggregate is untouched.
+Run **50710282042** builds both kernels (expect ~60 min: two full compiles).
