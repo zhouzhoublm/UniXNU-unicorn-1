@@ -14923,9 +14923,33 @@ index 29d7dbe..011a792 100644
  	exception_info_t info = {
  		/*
 diff --git a/osfmk/kern/kalloc.c b/osfmk/kern/kalloc.c
-index 74b028f..890c349 100644
+index 74b028f..deebc9c 100644
 --- a/osfmk/kern/kalloc.c
 +++ b/osfmk/kern/kalloc.c
+@@ -512,19 +512,19 @@ kalloc_is_restricted_data_mode_enforced(void)
+  * Section start/end for fixed kalloc_type views
+  */
+ extern struct kalloc_type_view kalloc_type_sec_start_fixed[]
+-__SECTION_START_SYM(KALLOC_TYPE_SEGMENT, "__kalloc_type");
++__SECTION_START_SYM(KALLOC_TYPE_XNU_SEGMENT, "__kalloc_type");
+ 
+ extern struct kalloc_type_view kalloc_type_sec_end_fixed[]
+-__SECTION_END_SYM(KALLOC_TYPE_SEGMENT, "__kalloc_type");
++__SECTION_END_SYM(KALLOC_TYPE_XNU_SEGMENT, "__kalloc_type");
+ 
+ /*
+  * Section start/end for variable kalloc_type views
+  */
+ extern struct kalloc_type_var_view kalloc_type_sec_start_var[]
+-__SECTION_START_SYM(KALLOC_TYPE_SEGMENT, "__kalloc_var");
++__SECTION_START_SYM(KALLOC_TYPE_XNU_SEGMENT, "__kalloc_var");
+ 
+ extern struct kalloc_type_var_view kalloc_type_sec_end_var[]
+-__SECTION_END_SYM(KALLOC_TYPE_SEGMENT, "__kalloc_var");
++__SECTION_END_SYM(KALLOC_TYPE_XNU_SEGMENT, "__kalloc_var");
+ 
+ __startup_data
+ static kalloc_type_views_t *kt_buffer = NULL;
 @@ -1026,6 +1026,8 @@ kalloc_type_view_copy(
  	}
  }
@@ -14935,7 +14959,19 @@ index 74b028f..890c349 100644
  __startup_func
  static uint64_t
  kalloc_type_view_parse(const kalloc_type_variant_t type)
-@@ -1109,10 +1111,46 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
+@@ -1065,8 +1067,10 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
+ 			struct fileset_entry_command *fse =
+ 			    (struct fileset_entry_command *)(vm_offset_t)lc;
+ 			kext_mh = (kernel_mach_header_t *)fse->vmaddr;
++			const char *type_seg = (kext_mh == (kernel_mach_header_t *)&_mh_execute_header)
++			    ? KALLOC_TYPE_XNU_SEGMENT : KALLOC_TYPE_SEGMENT;
+ 			kernel_section_t *sect = (kernel_section_t *)getsectbynamefromheader(
+-				kext_mh, KALLOC_TYPE_SEGMENT, KALLOC_TYPE_SECTION(type));
++				kext_mh, type_seg, KALLOC_TYPE_SECTION(type));
+ 			if (sect != NULL) {
+ 				unsigned long uuidlen = 0;
+ 				void *kext_uuid = getuuidfromheader(kext_mh, &uuidlen);
+@@ -1109,10 +1113,46 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
  		cur = prelink_sect->addr;
  		end = prelink_sect->addr + prelink_sect->size;
  
@@ -14983,7 +15019,7 @@ index 74b028f..890c349 100644
  			if (kext_mh->magic == 0) {
  				/*
  				 * Assert that we have processed all kexts and all that is left
-@@ -1135,6 +1173,15 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
+@@ -1135,6 +1175,15 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
  
  			for (uint32_t i = 0; i < kext_mh->ncmds && (vm_offset_t)lc < end;
  			    i++, lc = (struct load_command *)((vm_offset_t)lc + lc->cmdsize)) {
@@ -14999,7 +15035,7 @@ index 74b028f..890c349 100644
  				if (lc->cmd == LC_SEGMENT_SPLIT_INFO) {
  					isSplitKext = true;
  					continue;
-@@ -1144,6 +1191,10 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
+@@ -1144,6 +1193,10 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
  
  				kernel_segment_command_t *seg_cmd =
  				    (struct segment_command_64 *)(vm_offset_t)lc;
@@ -15010,7 +15046,7 @@ index 74b028f..890c349 100644
  				/*
  				 * Parse kalloc_type section
  				 */
-@@ -1177,7 +1228,9 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
+@@ -1177,7 +1230,9 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
  				break;
  			}
  
@@ -15021,6 +15057,31 @@ index 74b028f..890c349 100644
  		}
  #endif /* __BUILDING_XNU_LIB_UNITTEST__ */
  	} else {
+diff --git a/osfmk/kern/kalloc.h b/osfmk/kern/kalloc.h
+index d491acc..b6dfdd1 100644
+--- a/osfmk/kern/kalloc.h
++++ b/osfmk/kern/kalloc.h
+@@ -1586,11 +1586,20 @@ kt_size(vm_size_t s1, vm_size_t s2, vm_size_t c2)
+ 
+ #ifndef __BUILDING_XNU_LIBRARY__
+ #define KALLOC_TYPE_SEGMENT "__DATA_CONST"
++#if defined(ARM64_BOARD_CONFIG_PONG)
++/* PONG: the kernel's own __kalloc_type/__kalloc_var are linked into __DATA (see
++ * LDFLAGS_KERNEL_SEGARM64 in MakeInc.def); kexts keep theirs in __DATA_CONST. */
++#define KALLOC_TYPE_XNU_SEGMENT "__DATA"
++#endif /* ARM64_BOARD_CONFIG_PONG */
+ #else /* __BUILDING_XNU_LIBRARY__ */
+ /* Special segments are not used when building for user-mode */
+ #define KALLOC_TYPE_SEGMENT "__DATA"
+ #endif /* __BUILDING_XNU_LIBRARY__ */
+ 
++#ifndef KALLOC_TYPE_XNU_SEGMENT
++#define KALLOC_TYPE_XNU_SEGMENT KALLOC_TYPE_SEGMENT
++#endif
++
+ /*
+  * When kalloc_type_impl is called from xnu, it calls zalloc_flags
+  * directly and doesn't redirect zone-less sites to kheap_alloc.
 diff --git a/osfmk/kern/kpc.h b/osfmk/kern/kpc.h
 index ccdea68..98f194a 100644
 --- a/osfmk/kern/kpc.h
