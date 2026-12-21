@@ -36,8 +36,8 @@ def macho(data, at=0):
     if at < 0 or at + 32 > len(data):
         raise ValueError('Mach-O header outside image')
     magic, cpu, subtype, kind, count, size = struct.unpack_from('<6I', data, at)
-    if (magic, cpu, subtype) != (0xfeedfacf, 0x100000c, 0):
-        raise ValueError('Only ordinary little-endian ARM64 is supported')
+    if magic != 0xfeedfacf or cpu != 0x100000c or (subtype & 0x00ffffff) not in (0, 2):
+        raise ValueError('Only little-endian ARM64/arm64e Mach-O is supported')
     end = at + 32 + size
     if end > len(data):
         raise ValueError('Load commands outside image')
