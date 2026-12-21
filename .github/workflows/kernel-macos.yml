@@ -314,9 +314,9 @@ jobs:
         # The RELEASE reference is built in its own output tree so it does not disturb
         # the DEVELOPMENT aggregate the payload step just linked.
         REFROOT=../UniXNU/out/unicorn/${OS_PROFILE}/unicorn_ipados18-fileset-ref
-        python3.12 scripts/build-fileset-release-reference.py \
-          --tree "$TREE" --output-root "$REFROOT" --lto \
-          --jobs 4 2>&1 | tail -20
+        # The pinned UniXNU predates this script; the device repository carries a copy.
+        python3.12 ../device/scripts/build-fileset-release-reference.py \
+          --tree "$TREE" --lto 2>&1 | tail -25
         ls -l "$REFROOT" || true
         find "$REFROOT" -name '*reference*' -o -name '*.macho' | head -10
 
