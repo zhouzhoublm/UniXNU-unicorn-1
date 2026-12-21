@@ -806,3 +806,66 @@ now skips the kernel-side HMAC when the section is absent (reports `null`).
 - `C:\12s-ios\userdata-ios27.img` unchanged (27 433 893 888 B); rollback stays
   `boot-ufs.img` + `userdata-v3.img`.
 - helper `scripts/boot-ios27.ps1` runs `fastboot boot boot-ios27.img` (RAM only).
+
+## 2026-12-21 18:50 — first device boots: the kernel reaches arm_vm_init, hangs in pong_ram_init; the payload ADT was never finalized
+
+`fastboot boot boot-ios27.img` was tried three times (after flashing `userdata-ios27.img`
+with the v3 chunked script: 52 chunks, 7 min, OK):
+
+- The UEFI shim shows its menu (title still said iPadOS 18.7.10 because the payload's
+  `unixnu.toml` was the generic one), then the hand-off quadrants (green/yellow).
+- The panel then shows the kernel's own **breadcrumb squares** (x=64, y=240+80*slot):
+  `K60_FB_STAGE` in start.s (slots 0–4) and `unicorn_stage`/`unicorn_stage_vm` in
+  arm_init.c / arm_vm_init.c (slots 5–13). The last visible square is **slot 8 = sky blue
+  (0xFF00A5FF) "arm_vm_init entered"**; slot 9 (0xFF00FF7F, "pong_ram_init returned")
+  never paints. **COM4 never enumerates** (waited 7 min; v3 got it after ~2 min).
+- The UEFI `ParseKernel` path was simulated in Python against the prelinked image:
+  filetype 12, subtype 2, entry == `__start` == member `com.apple.kernel` entry, member
+  flags include MH_DYLIB_IN_CACHE, all 21 fileset entries covered by the root segments,
+  span 0x58f8000 < 256 MB. So the shim's hand-off checks pass and `__start` runs.
+
+### The iOS 27 payload was never finalized
+
+`unixnu payload` writes the shared-converter ADT. The v3 flow had a post-step
+(`scripts/finalize-pong-adt.py`, driven by `/tmp/refinalize.py`) that swaps in the ADT
+from `scripts/make-pong-adt-ipados18.py`. The iOS 27 payload (built by the kernel CI)
+never ran it, so its ADT (13 292 B) lacked **all** PONG board properties:
+
+- `chosen`: `darwinboot-memory-ranges`, `pong-allocatable-ram`, `pong-audio-dma`,
+  `root-matching`, `system-volume-auth-blob`, `boot-manifest-hash`, `boot-epoch`,
+  `display-rotation`, `display-scale`, `pong-dsi-backlight`, manifest-properties …
+- `arm-io/ufshc` `pong,ufs-hc-base`, `pong,ufs-spi`, `pong,smmu-*` …;
+  `arm-io/pong-touch` (pins, spi/gcc/tlmm/cmd-db/rsc base, max-x/y), `arm-io/pong-buttons`,
+  `buttons` node, `product` extra fields; also cpus were 8 nodes (`cpus=1` should give 1).
+
+Ran the finalize for iOS 27:
+
+```
+python3 scripts/finalize-pong-adt.py --work-dir /root/12s-ios/out/ios27-work \
+  --unique-chip-id 65731c29b3058889 \
+  --volume-layout /mnt/c/12s-ios/ci-ios27/ci-volume-layout.json \
+  --hardware-dtb .../device-tree/hardware.dtb \
+  --ufs-probe --cpus 1 \
+  --system-volume-auth-blob .../out/ipados18/system-volume-auth-blob.bin
+```
+
+→ ADT 14 856 B (same size as v3), `adt_sha256 6d32fbdb…`, payload `bc839ca8…`.
+
+The payload's `unixnu.toml` args were the generic CI set too (no `-v`, no
+`-enable_kprintf_spam`, no `k60_usblog=2 … pong_ramoops_dump=1 pong_panic_reset=1`, no
+`pong_buttons=0 pong_gpu_pool_mib=256 pong_adreno_start=1`). They were replaced with the
+`board.toml` `payload.kernel_args` set the finalize record carries (same text as the v3
+payload's toml), the title changed to "Unicorn iPhone iOS 27.0.1", and `boot-ios27.img`
+repacked (sha256 `8a26fe61…c14f4c`).
+
+**Reboot 16:02:57 with the finalized ADT and `-v` args: still no COM4 (300 s), same
+breadcrumb stop (no text on screen).** So the ADT fix was necessary but not sufficient.
+
+### Next: the v3 diagnostics are back on
+
+The 22H374 defconfig has `XNU_PONG_APFS_DEBUG=y`, `XNU_PONG_RAMOOPS_CONSOLE=y`,
+`XNU_PONG_VOLATILE_PANIC_LOG=y`; the iOS 27 `trim` step had turned them **off** (the
+layout is met by `-rename_section` now, not by switching these off). Restored to `y`
+in the workflow and the optional `fileset-reference` step (which always fails on this
+tree — no corecrypto archive) is `continue-on-error: true` now.
+Run **50783462936** (dispatched 18:46) rebuilds the kernel with the v3 diagnostics.
