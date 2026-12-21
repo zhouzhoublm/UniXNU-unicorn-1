@@ -869,3 +869,32 @@ layout is met by `-rename_section` now, not by switching these off). Restored to
 in the workflow and the optional `fileset-reference` step (which always fails on this
 tree — no corecrypto archive) is `continue-on-error: true` now.
 Run **50783462936** (dispatched 18:46) rebuilds the kernel with the v3 diagnostics.
+
+## 2026-12-21 19:50 — binary-patch breadcrumb bisect: pong_ram_init DOES return; the hang is after slot 9
+
+Run **50783462936** (diagnostics restored: APFS_DEBUG / RAMOOPS_CONSOLE / VOLATILE_PANIC_LOG = y)
+finished green; its kernel (20 687 712 B) prelinked to 93 290 496 B the same way (same 7 651
+functions, 1 528 targets, 280 unresolved, 1 308 stubs; gate still at file offset 0x44516c8).
+Booted 19:10:57 — still no COM4 in 300 s.
+
+To settle whether the last visible breadcrumb is slot 8 (sky blue) or slot 9 (spring green),
+a **binary patch** was made on the prelinked image: the `mov w10, #0xff7f` at VA
+`0xfffffff00ad910a0` (file offset 0x3d8d0a0, insn 0x529fefea) had its imm16 set to 0, so
+the following `movk w10, #0xff00, lsl #16` produces **black** (0xFF000000) for slot 9.
+`kernel-prelinked-ios27-diag-s9black.macho` → payload → boot-ios27.img sha256
+`2d407324…81dfc0`, booted 19:28:25.
+
+**The user reports a BLACK square appears at the bottom** → slot 9's paint code ran →
+**`pong_ram_init(args)` returned**. The hang is in the rest of `arm_vm_init` after the
+slot 9 breadcrumb, before the next marker (`unicorn_stage_vm(11, 0xFFFF7F00)` just before
+`arm_vm_physmap_init`). That region (inside arm_vm_init, everything inlined) includes:
+`early_random()`, the `pong_adreno_start=1` ZAP reservation block
+(`PE_parse_boot_argn`), `kvtophys`, `alloc_ptpage`/`bzero` page-table allocation,
+`init_ptpages(...)`, and the memory-size arithmetic after pong_ram_init.
+`_arm_vm_physmap_init` / `unicorn_stage_vm` have no code symbols (inlined); the
+slot 11–13 colour constants were not found by a capstone scan yet.
+
+Earlier conclusion stands: the green/yellow quadrants are the UEFI hand-off picture and
+the squares are the kernel's own breadcrumbs, not a ramoops-relocation fault (the old
+0265 0xa7300000 change is not in this tree; PONG_RAMOOPS_PHYS_BASE is 0xa7000000 and the
+series ends at 0264).
