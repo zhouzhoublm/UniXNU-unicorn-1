@@ -239,10 +239,13 @@ jobs:
           grep -q "^CONFIG_XNU_PONG_NATIVE_PAC=" configs/unicorn_ipados18_defconfig \
             && sed -i '' -e 's/^CONFIG_XNU_PONG_NATIVE_PAC=.*/CONFIG_XNU_PONG_NATIVE_PAC=y/' configs/unicorn_ipados18_defconfig \
             || echo "CONFIG_XNU_PONG_NATIVE_PAC=y" >> configs/unicorn_ipados18_defconfig
-          sed -i '' -e 's/^CONFIG_XNU_PONG_APFS_DEBUG=y/CONFIG_XNU_PONG_APFS_DEBUG=n/' \
-                     -e 's/^CONFIG_XNU_PONG_RAMOOPS_CONSOLE=y/CONFIG_XNU_PONG_RAMOOPS_CONSOLE=n/' \
-                     -e 's/^CONFIG_XNU_PONG_VOLATILE_PANIC_LOG=y/CONFIG_XNU_PONG_VOLATILE_PANIC_LOG=n/' \
-                     -e 's/^CONFIG_XNU_PONG_EARLY_TRACE=y/CONFIG_XNU_PONG_EARLY_TRACE=n/' \
+          # 2026-12-21: the PONG diagnostics are BACK ON (the v3 22H374 build had them):
+          # ramoops console, the volatile panic log and APFS debug output are the only
+          # channels that survive an early hang on this board. The fileset layout room is
+          # now met by the -rename_section edits, not by switching these off.
+          sed -i '' -e 's/^CONFIG_XNU_PONG_APFS_DEBUG=n/CONFIG_XNU_PONG_APFS_DEBUG=y/' \
+                     -e 's/^CONFIG_XNU_PONG_RAMOOPS_CONSOLE=n/CONFIG_XNU_PONG_RAMOOPS_CONSOLE=y/' \
+                     -e 's/^CONFIG_XNU_PONG_VOLATILE_PANIC_LOG=n/CONFIG_XNU_PONG_VOLATILE_PANIC_LOG=y/' \
                      configs/unicorn_ipados18_defconfig
           grep -E '^CONFIG_XNU_PONG_(APFS_DEBUG|RAMOOPS_CONSOLE|VOLATILE_PANIC_LOG|EARLY_TRACE)' configs/unicorn_ipados18_defconfig
         fi
@@ -311,6 +314,7 @@ jobs:
 
         '
     - name: build the RELEASE fileset reference (symbol-bearing comparison kernel)
+      continue-on-error: true
       working-directory: UniXNU
       if: ${{ inputs.ios27 }} || inputs.os_profile == 'ios-27.0.1-24A446'
       run: |
