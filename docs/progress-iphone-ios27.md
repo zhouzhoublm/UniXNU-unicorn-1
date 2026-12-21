@@ -729,3 +729,29 @@ State on disk: `userdata-ios27.img` (27 433 893 888 B, the flashable userdata),
 `ios27-kernel-slim7/…/mach.development.pong` (the linked kernel), `payload.img`,
 `hardware.dtb`, `flash-ios27.ps1`. What is still missing is a prelinked `kernel.macho`
 inside that payload.
+
+## 2026-12-21 12:10 — switching the 12377 kernel to arm64e (the format the fileset emitter reads)
+
+The arm64 route is a dead end for the iPhone prelink (no chained fixups; the
+`-fixup_chains_section` form puts the starts table in `__TEXT,__chain_starts` and turns
+`LC_SEGMENT_SPLIT_INFO` into a different blob that `split_references()` rejects). The
+reference ports do not see this because their kernels are arm64e. So the kernel is now
+built as arm64e:
+
+- workflow: `XNU_ARCH_STRING=arm64e` for `ios27`; `build-xnu-ipados18.sh` takes
+  `ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG` from it; `build-ipados18-pong-macos.py` carries
+  `XNU_ARCH_STRING` through its `XNU_*` env filter (an `a.linux` attribute I tried first
+  does not exist — removed).
+- `XNU_PONG_NATIVE_PAC` is now actually passed (`-DXNU_PONG_NATIVE_PAC=$XNU_PONG_NATIVE_PAC`
+  in `EXTRA_CFLAGS`); until now the defconfig key was read into the env and never consumed,
+  and `PONG.h` only defines `HAS_APPLE_PAC`/`HAS_NATIVE_PAC` under
+  `__arm64e__ && XNU_PONG_NATIVE_PAC`, so the PAC keys would never have been programmed.
+- run 50723139224 compiled the whole xnu tree as arm64e and reached the link; the failure
+  was the five auxiliary archives still built for arm64:
+  `libArmDTPlatform.a`, `libArmCpu.a`, `libNativeUfs.a`, `libPongPower.a`,
+  `libfirehose_kernel.a` (`ld: building for iOS-arm64e but attempting to link with file
+  built for iOS-arm64`). Their five builders now take the arch from `XNU_ARCH_STRING`
+  (default arm64), e.g. `build-pong-armcpu-macos.py` target
+  `arm64e-apple-ios18.0`.
+
+Run **50725914961** is the first arm64e link with all archives matching.
