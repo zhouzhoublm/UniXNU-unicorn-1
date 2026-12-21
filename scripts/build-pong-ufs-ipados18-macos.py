@@ -51,7 +51,7 @@ def main():
         ['xcrun', '--sdk', 'iphoneos', '--show-sdk-path'], text=True, env=env).strip()
     obj = out / 'NativeUfs.o'
     trace_enabled = 'CONFIG_XNU_PONG_EARLY_TRACE=y' in _defconfig_lines()
-    command = ['xcrun', '--sdk', 'iphoneos', 'clang++', '-target', 'arm64-apple-ios18.0',
+    command = ['xcrun', '--sdk', 'iphoneos', 'clang++', '-target', os.environ.get('XNU_ARCH_STRING', 'arm64') + '-apple-ios18.0',
         '-isysroot', sdk, '-mkernel', '-ffreestanding', '-fno-builtin', '-fno-exceptions',
         '-fno-rtti', '-fno-stack-check', '-std=gnu++17', '-fblocks', '-O2',
         '-DKERNEL=1', '-DKERNEL_PRIVATE=1', '-DXNU_KERNEL_PRIVATE=1',
