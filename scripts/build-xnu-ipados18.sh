@@ -762,6 +762,12 @@ if [ "$PONG_LEGACY_UACCESS" != 0 ] && [ "$PONG_LEGACY_UACCESS" != 1 ]; then
   exit 1
 fi
 EXTRA_CFLAGS="$EXTRA_CFLAGS -DXNU_NATIVE_PAN=$NATIVE_PAN -DXNU_PONG_LEGACY_UACCESS=$PONG_LEGACY_UACCESS"
+# Native PAC key setup (HAS_APPLE_PAC/HAS_NATIVE_PAC in pexpert/.../PONG.h) is gated on
+# __arm64e__ && XNU_PONG_NATIVE_PAC. The arm64e kernel must enable it or the PAC
+# keys are never programmed at boot; arm64 builds keep it 0.
+PONG_NATIVE_PAC=${XNU_PONG_NATIVE_PAC:-0}
+if [ "$PONG_NATIVE_PAC" != 0 ] && [ "$PONG_NATIVE_PAC" != 1 ]; then echo "XNU_PONG_NATIVE_PAC must be 0 or 1" >&2; exit 1; fi
+EXTRA_CFLAGS="$EXTRA_CFLAGS -DXNU_PONG_NATIVE_PAC=$PONG_NATIVE_PAC"
 if [ "$NATIVE_PAN" = 1 ]; then
   EXTRA_MAKE_ARGS+=("copyio.o_CFLAGS_ADD=-march=armv8.1-a")
   EXTRA_MAKE_ARGS+=("pcb.o_CFLAGS_ADD=-march=armv8.1-a")
