@@ -942,3 +942,36 @@ size is `x24 = memSize − (VM_KERNEL_LINK_ADDRESS − physBase)` with memSize =
 would exhaust BOOTSTRAP_TABLE_SIZE — yet the boot reaches stage 8, so something in that
 figure is still misread (physBase from the shim = AllocateWindow's Address, unknown).
 Next would be to read the actual values (bit-code a checkpoint colour) or to shrink Used.
+
+## 2026-12-22 02:45 — ROOT CAUSE of the green-screen hang: 64-byte `random-seed` vs xnu-12377's 256-byte request — kernel now boots
+
+Method that finally worked (no colour reading): a **reset probe** — a keystone stub in a code cave
+(VA 0xfffffff00ad9a074) that waits 6 s on `cntpct_el0` and issues PSCI `SYSTEM_RESET`
+(`smc #0`, w0=0x84000009; the ADT says `psci-method=smc`). Placed at a call site it answers
+"was this reached": the phone reboots into recovery (watch `adb devices`, not fastboot).
+Control: plain kernel stays on the green screen. Results:
+
+| probe site | reached? |
+| --- | --- |
+| 0xad9d0dc (start_first_cpu, stage 0) | yes (mechanism check) |
+| 0xad91094 (after `pong_ram_init`, before slot 9) | **yes** |
+| 0xad91300 (after `early_random`) | no |
+| 0xad91588 / 0xad91594 (bzero#2 before/after) | no |
+
+So the stop was between `pong_ram_init` and the return of `early_random()`. Diffing against the
+working 11417 tree:
+
+- 11417 `prng_random.c`: `n = PE_get_random_seed(seed, SEED_SIZE);` → 64 bytes.
+- 12377: `BOOTLOADER_ENTROPY_REQUEST_SIZE = 4*SEED_SIZE` → **256 bytes**, and
+  `bootseed_init_bootloader()` panics `("Expected %u seed bytes from bootloader, but got %u")`
+  on less — before the console exists, so it looks like a hang.
+- `scripts/make-pong-adt-ipados18.py` emitted `('random-seed', os.urandom(64))`.
+
+Fix: the generator now emits **256 bytes** (repo commit 0dabcbb2). Locally: finalize re-run →
+ADT 15 048 B with a 256-byte seed, mcopy'd into the payload; boot-ios27.img sha256
+`3aaa2e43…52073` (diag kernel + UFS gate NOP, no probes).
+
+**Boot 02:38:21: XNU verbose log on the panel** — `Darwin Kernel Version 25.5.0`,
+`vm_page_bootstrap: 1202431 free pages`, `kernel_startup_initialize_upto[7…]`.
+(`failed to find the interrupt-controller` / `cpu-debug-interface` also appear in the working
+v3 log.) COM4 had not enumerated within 300 s at the time of writing; watching further.
