@@ -235,6 +235,10 @@ jobs:
         # first retained kext; the untrimmed kernel needs 0x130000. These four switches add
         # diagnostic code/data that a first boot does not need (USB logging is a separate driver).
         if [ "${{ inputs.ios27 }}" = "true" ]; then
+          # arm64e is only usable with the board's own PAC key setup.
+          grep -q "^CONFIG_XNU_PONG_NATIVE_PAC=" configs/unicorn_ipados18_defconfig \
+            && sed -i '' -e 's/^CONFIG_XNU_PONG_NATIVE_PAC=.*/CONFIG_XNU_PONG_NATIVE_PAC=y/' configs/unicorn_ipados18_defconfig \
+            || echo "CONFIG_XNU_PONG_NATIVE_PAC=y" >> configs/unicorn_ipados18_defconfig
           sed -i '' -e 's/^CONFIG_XNU_PONG_APFS_DEBUG=y/CONFIG_XNU_PONG_APFS_DEBUG=n/' \
                      -e 's/^CONFIG_XNU_PONG_RAMOOPS_CONSOLE=y/CONFIG_XNU_PONG_RAMOOPS_CONSOLE=n/' \
                      -e 's/^CONFIG_XNU_PONG_VOLATILE_PANIC_LOG=y/CONFIG_XNU_PONG_VOLATILE_PANIC_LOG=n/' \
@@ -261,6 +265,10 @@ jobs:
       env:
         UNIXNU_DEVICE: ${{ github.workspace }}/device
         JOBS: 4
+        # The MH_FILESET prelink path (and every shipping iPhone kernel) is arm64e:
+        # that is where chained fixups and split-segment v2 come from. xnu-12377's own
+        # default for ARM64 is arm64e; the 22H374 line pins arm64 explicitly.
+        XNU_ARCH_STRING: ${{ inputs.ios27 && 'arm64e' || 'arm64' }}
       run: "OUT=../UniXNU/out/unicorn/${OS_PROFILE}/unicorn_ipados18\necho \"== 关键开关（.config 里没有就由 device defconfig 兜底）==\"\ngrep -E 'PONG_(POWER|WIFI|BACKLIGHT|APFS_DEBUG|ADRENO_PLATFORM)|OWNER_CACHE_MOUNT' \"$OUT/.config\" || echo \"(.config 不含 PONG_* 键)\"\nset +e\npython3 kits/PongPlatform24/build-kernel.py \\\n    --artifact-dir \"$OUT/kernel\" \\\n    --tree \"$OUT/tree\" \\\n    --config-path \"$OUT/.config\" \\\n    --hardware-dtb \"$OUT/device-tree/hardware.dtb\" \\\n    --jobs 4\nrc=$?\nif [ $rc -ne 0 ]; then\n  echo \"=== kit builder failed (rc=$rc); inner build log tail ===\"\n  LOG=$(ls -t ../build/unicorn/build-*.log 2>/dev/null | head -1)\n  if [ -n \"${LOG:-}\" ]; then echo \"log: $LOG\"; tail -120 \"$LOG\"; else echo \"no inner build log\"; fi\n  exit $rc\nfi\nls -l \"$OUT/kernel\" || true\nls -l \"$OUT/tree/build/xnu/ios-obj/DEVELOPMENT_ARM64_PONG/\" | head -20 || true\n"
     - name: adapt the entry-probe patcher to this kernel
       working-directory: device
