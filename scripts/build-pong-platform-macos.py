@@ -32,7 +32,7 @@ def main():
         raise SystemExit('First build the native PONG kernel SDK')
     env = dict(os.environ, DEVELOPER_DIR=str(DEVELOPER))
     sdk = subprocess.check_output(['xcrun', '--sdk', 'iphoneos', '--show-sdk-path'], text=True, env=env).strip()
-    target = 'arm64-apple-ios' + os.environ.get('UNIXNU_IOS_TARGET', '18.0')
+    target = os.environ.get('XNU_ARCH_STRING', 'arm64') + '-apple-ios' + os.environ.get('UNIXNU_IOS_TARGET', '18.0')
     obj = out / 'ArmDTPlatform.o'
     command = ['xcrun', '--sdk', 'iphoneos', 'clang++', '-target', target,
         '-isysroot', sdk, '-mkernel', '-ffreestanding', '-fno-builtin', '-fno-exceptions',
