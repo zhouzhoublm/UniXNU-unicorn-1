@@ -312,21 +312,16 @@ jobs:
         '
     - name: build the RELEASE fileset reference (symbol-bearing comparison kernel)
       working-directory: UniXNU
-      if: ${{ inputs.ios27 }} || ${{ inputs.os_profile }} == 'ios-27.0.1-24A446'
-      env:
-        UNIXNU_DEVICE: ${{ github.workspace }}/device
+      if: ${{ inputs.ios27 }} || inputs.os_profile == 'ios-27.0.1-24A446'
       run: |
         set -euo pipefail
-        OUT=../UniXNU/out/unicorn/${OS_PROFILE}/unicorn_ipados18
-        TREE=$OUT/tree
-        # The RELEASE reference is built in its own output tree so it does not disturb
-        # the DEVELOPMENT aggregate the payload step just linked.
-        REFROOT=../UniXNU/out/unicorn/${OS_PROFILE}/unicorn_ipados18-fileset-ref
+        # The kernel build tree lives under the workspace, not under out/.
+        TREE="$GITHUB_WORKSPACE/build/unicorn/tree"
+        test -d "$TREE/.cache/xnu-work"
         # The pinned UniXNU predates this script; the device repository carries a copy.
-        python3.12 ../device/scripts/build-fileset-release-reference.py \
-          --tree "$TREE" --lto 2>&1 | tail -25
-        ls -l "$REFROOT" || true
-        find "$REFROOT" -name '*reference*' -o -name '*.macho' | head -10
+        python3.12 ../device/scripts/build-fileset-release-reference.py --tree "$TREE" --lto 2>&1 | tail -25
+        ls -l "$TREE/build/xnu/fileset-reference" || true
+        find "$TREE/build/xnu/fileset-reference" -name 'mach.release*' | head -5
 
     - name: build payload
       working-directory: UniXNU
