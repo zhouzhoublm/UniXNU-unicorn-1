@@ -302,6 +302,24 @@ jobs:
         ls -l "$OUT/kernel/" || true
 
         '
+    - name: build the RELEASE fileset reference (symbol-bearing comparison kernel)
+      working-directory: UniXNU
+      if: ${{ inputs.ios27 }} || ${{ inputs.os_profile }} == 'ios-27.0.1-24A446'
+      env:
+        UNIXNU_DEVICE: ${{ github.workspace }}/device
+      run: |
+        set -euo pipefail
+        OUT=../UniXNU/out/unicorn/${OS_PROFILE}/unicorn_ipados18
+        TREE=$OUT/tree
+        # The RELEASE reference is built in its own output tree so it does not disturb
+        # the DEVELOPMENT aggregate the payload step just linked.
+        REFROOT=../UniXNU/out/unicorn/${OS_PROFILE}/unicorn_ipados18-fileset-ref
+        python3.12 scripts/build-fileset-release-reference.py \
+          --tree "$TREE" --output-root "$REFROOT" --lto \
+          --jobs 4 2>&1 | tail -20
+        ls -l "$REFROOT" || true
+        find "$REFROOT" -name '*reference*' -o -name '*.macho' | head -10
+
     - name: build payload
       working-directory: UniXNU
       env:
