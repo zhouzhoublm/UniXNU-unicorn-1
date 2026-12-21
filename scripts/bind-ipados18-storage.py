@@ -23,6 +23,6 @@ text+=f' movz x8, #{vptr&65535}\n'+''.join(f' movk x8, #{vptr>>shift&65535}, lsl
 text+=' str x8,[x0]\n ldp x29,x30,[sp],#16\n ret\n'
 text+=f'.globl {dtor}\n{dtor}:\n b __ZN9IOServiceD2Ev\n'
 source=a.output/'original-bindings.S';source.write_text(text)
-subprocess.run(['xcrun','--sdk','iphoneos','clang','-target',__import__('os').environ.get('XNU_ARCH_STRING','arm64')+'-apple-ios18.0','-c',str(source),'-o',str(a.output/'original-bindings.o')],check=True)
+subprocess.run(['xcrun','--sdk','iphoneos','clang','-target',__import__('os').environ.get('XNU_ARCH_STRING','arm64')+'-apple-ios18.0','-mkernel','-c',str(source),'-o',str(a.output/'original-bindings.o')],check=True)
 r.update(bindings={n:r['bindings'][n] for n in undefined if n in r['bindings']},constructor='public IOBlockStorageDevice forwarding definition, Darwin 24 IOService ABI',image_verification='skipped by request')
 (a.output/'bindings.json').write_text(json.dumps(r,indent=2)+'\n');print('Linked UFS with actual 22H374 storage dispatch and public base constructor/destructor')
