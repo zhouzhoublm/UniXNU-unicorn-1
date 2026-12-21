@@ -276,7 +276,9 @@ if [ "${XNU_PONG_POWER:-0}" = 1 ] || [ "${XNU_PONG_WIFI:-0}" = 1 ] || [ "${XNU_P
   python3 "$PONG_NATIVE_DRIVER_SOURCE/scripts/build-pong-power-native.py" --tree "$ROOT" \
     || echo 'pong power archive build failed (non-fatal)'
 fi
-if [ ! -f "$KERNEL_SDKROOT/usr/local/lib/kernel/libfirehose_kernel.a" ]; then
+if [ "${XNU_ARCH_STRING:-arm64}" = arm64e ] || [ ! -f "$KERNEL_SDKROOT/usr/local/lib/kernel/libfirehose_kernel.a" ]; then
+  # The prebuilt fakeroot archive is arm64; an arm64e link ignores it, so rebuild for the kernel arch.
+  rm -f "$KERNEL_SDKROOT/usr/local/lib/kernel/libfirehose_kernel.a"
   bash scripts/build-firehose.sh
 fi
 # The baseline builds the kernel; `all` also checks the Apple kext export ABI.
