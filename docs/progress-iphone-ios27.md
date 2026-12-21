@@ -693,3 +693,39 @@ supplies the pairing that replaces the fixup cross-check for kext-facing targets
 `scripts/build-fileset-release-reference.py --tree <tree> --output-root <refroot>
 --lto --jobs 4`, in its own output tree so the DEVELOPMENT aggregate is untouched.
 Run **50710282042** builds both kernels (expect ~60 min: two full compiles).
+
+## 2026-12-21 10:55 — the kernel links; the fileset format is the wall
+
+Kernel build is green with the link fixes (run 50714949078, step 19 success):
+`mach.development.pong` 19 691 368 B. Two more link discoveries:
+
+- `-Wl,-fixup_chains` is refused for a static executable: "use -fixup_chains_section".
+- With `-fixup_chains_section` the kernel links, but that mode does **not** emit an
+  `LC_DYLD_CHAINED_FIXUPS` load command; it puts the `dyld_chained_starts_in_image`
+  structure in a **`__TEXT,__chain_starts` section** (va 0xfffffff00718f758, 0x1f0 bytes)
+  instead. `kc_image.Image.fixups()` only reads the load command, so it returns an empty
+  table, and the split-segment blob (LC_SEGMENT_SPLIT_INFO, 0x15aef0 bytes) no longer
+  parses with `split_references()` either ("Expected complete split-segment v2
+  information").
+
+So the arm64 kernel and the arm64e fileset emitter disagree on the container format at
+the last step. The reference ports do not hit this because their kernels are arm64e:
+`PONG.h` deliberately keeps this board arm64 ("Current22H374 remains arm64 with this
+flag unset", PAC only when `__arm64e__ && XNU_PONG_NATIVE_PAC`).
+
+Options from here, in order of expected value:
+
+1. **arm64e PONG kernel** (`ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG=arm64e` +
+   `XNU_PONG_NATIVE_PAC=1`): then `-add_split_seg_info -kernel` and chained fixups are the
+   native path the emitter was written for. Cost: the PONG patches' pointer handling and
+   the boot-time PAC setup were never built for arm64e on this board.
+2. **Teach the emitter the section form**: read `__chain_starts` as the starts table and
+   parse the arm64 `LC_SEGMENT_SPLIT_INFO` layout. Contained change in `kc_image.py` +
+   `fileset_layout.split_references`, no kernel ABI change.
+3. Give up the fileset route for this kernel and revisit the static prelink — but that
+   needs an arm64 kernelcache, and no iPhone build ships one.
+
+State on disk: `userdata-ios27.img` (27 433 893 888 B, the flashable userdata),
+`ios27-kernel-slim7/…/mach.development.pong` (the linked kernel), `payload.img`,
+`hardware.dtb`, `flash-ios27.ps1`. What is still missing is a prelinked `kernel.macho`
+inside that payload.
