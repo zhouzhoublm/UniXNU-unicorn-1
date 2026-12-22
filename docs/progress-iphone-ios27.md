@@ -1046,3 +1046,28 @@ neighbouring pages of the same L2 block.
   loader that signs the pointers itself and a NOUNDEFS arm64e kernel with no fileset at all; it
   reaches `bsd_init` in QEMU. Not usable as a drop-in fix here, but it confirms the fileset
   layout is the structural difference from the working iPadOS 18 (static prelink) boot.
+
+## 2026-12-22 20:12 — the missing piece: Emilelu/UniXNU-mondrian's xnu-12377 arm64e/4K series (T0SZ_USER)
+
+The reference SM8475 port **Emilelu/UniXNU-mondrian** (Redmi K60) carries a `patches/xnu-12377/`
+series that our iPadOS-18-derived patch stack did not have. Checked against our tree:
+
+| mondrian patch | what it does | in our tree before |
+| --- | --- | --- |
+| `0564-k60-sheng-27-bringup-part1` | `T0SZ_USER 17` for native-4K arm64e; `TCR_EL1_KVA_ENTRY` set in `arm_init` **before `arm_slide_rebase_and_sign_image`** and in `start.s` tramp; `native_user_pt_attr`; RT memory = write-combine on BCM2837 | **missing** |
+| `0565-k60-sleh-pac-mask-user-t0sz` | sleh PAC poison mask uses `T0SZ_USER` | **missing** |
+| `0566-k60-pmap-4k-user-tcr` | `pmap_apply_user_tcr()` and user pmap attr | **missing** |
+| `0567-k60-arm-vm-init-user-tcr` | apply the user TCR after `set_mmu_ttb` | **missing** |
+| `0574-k60-4k-bootstrap-capacity` | BOOTSTRAP_TABLE_SIZE x16 | present |
+| `0543-k60-ios27-panel-console` | force stock text console under `-v` on iOS27 (no display driver) | variant present |
+
+Why it matters here: 0564's comment says it all — *"arm64e user code expects pointer
+authentication codes above bit 46 … a native 4K kernel gives user pmaps four-level tables with a
+47-bit range … Final TTBR0 size before the first pointer is signed"*. Our kernel is arm64e on native
+4K pages, so without it the TCR used while `arm_slide_rebase_and_sign_image` signs the startup-table
+pointers differs from the runtime TCR, and the `blraa x8, x17` in `kernel_startup_initialize_upto`
+that calls `kalloc_init` (rank 2) is exactly where the kernel dies.
+
+Applied to the fuzz tree: 0565, 0566, 0567 cleanly; 0564 per-file (24 files applied; only the
+`osfmk/kern/exception.c` sheng exception-ring diagnostics hunk skipped). Combined patch pushed as
+`8a02caff` → CI run **51054125778**. Next: download, prelink, UFS-gate NOP, payload, boot.
