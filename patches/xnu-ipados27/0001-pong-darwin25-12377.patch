@@ -14923,7 +14923,7 @@ index 29d7dbe..011a792 100644
  	exception_info_t info = {
  		/*
 diff --git a/osfmk/kern/kalloc.c b/osfmk/kern/kalloc.c
-index 74b028f..deebc9c 100644
+index 74b028f..173ab8f 100644
 --- a/osfmk/kern/kalloc.c
 +++ b/osfmk/kern/kalloc.c
 @@ -512,19 +512,19 @@ kalloc_is_restricted_data_mode_enforced(void)
@@ -14959,10 +14959,21 @@ index 74b028f..deebc9c 100644
  __startup_func
  static uint64_t
  kalloc_type_view_parse(const kalloc_type_variant_t type)
-@@ -1065,8 +1067,10 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
+@@ -1065,8 +1067,21 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
  			struct fileset_entry_command *fse =
  			    (struct fileset_entry_command *)(vm_offset_t)lc;
  			kext_mh = (kernel_mach_header_t *)fse->vmaddr;
++			/*
++			 * PONG (UniXNU fileset): on this board the retained kext headers in
++			 * the collection's __PRELINK_TEXT are not readable yet at this
++			 * point of arm_init (permission fault inside
++			 * getsectbynamefromheader reading fse->vmaddr->ncmds).  Only the
++			 * kernel member's own views are needed for bootstrap; kext
++			 * kalloc_type views keep using the external (size-class) path.
++			 */
++			if (kext_mh != (kernel_mach_header_t *)&_mh_execute_header) {
++				continue;
++			}
 +			const char *type_seg = (kext_mh == (kernel_mach_header_t *)&_mh_execute_header)
 +			    ? KALLOC_TYPE_XNU_SEGMENT : KALLOC_TYPE_SEGMENT;
  			kernel_section_t *sect = (kernel_section_t *)getsectbynamefromheader(
@@ -14971,7 +14982,7 @@ index 74b028f..deebc9c 100644
  			if (sect != NULL) {
  				unsigned long uuidlen = 0;
  				void *kext_uuid = getuuidfromheader(kext_mh, &uuidlen);
-@@ -1109,10 +1113,46 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
+@@ -1109,10 +1124,46 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
  		cur = prelink_sect->addr;
  		end = prelink_sect->addr + prelink_sect->size;
  
@@ -15019,7 +15030,7 @@ index 74b028f..deebc9c 100644
  			if (kext_mh->magic == 0) {
  				/*
  				 * Assert that we have processed all kexts and all that is left
-@@ -1135,6 +1175,15 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
+@@ -1135,6 +1186,15 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
  
  			for (uint32_t i = 0; i < kext_mh->ncmds && (vm_offset_t)lc < end;
  			    i++, lc = (struct load_command *)((vm_offset_t)lc + lc->cmdsize)) {
@@ -15035,7 +15046,7 @@ index 74b028f..deebc9c 100644
  				if (lc->cmd == LC_SEGMENT_SPLIT_INFO) {
  					isSplitKext = true;
  					continue;
-@@ -1144,6 +1193,10 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
+@@ -1144,6 +1204,10 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
  
  				kernel_segment_command_t *seg_cmd =
  				    (struct segment_command_64 *)(vm_offset_t)lc;
@@ -15046,7 +15057,7 @@ index 74b028f..deebc9c 100644
  				/*
  				 * Parse kalloc_type section
  				 */
-@@ -1177,7 +1230,9 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
+@@ -1177,7 +1241,9 @@ kalloc_type_view_parse(const kalloc_type_variant_t type)
  				break;
  			}
  
