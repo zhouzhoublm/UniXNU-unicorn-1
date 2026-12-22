@@ -1000,3 +1000,49 @@ the `com.apple.kernel` member while kexts keep `__DATA_CONST`. (`bsd/dev/dtrace/
 looks for XNU's `__sdt` in `__DATA_CONST`: only XNU's own dtrace probes are affected.)
 
 Run **50879501566** rebuilds the kernel with it; then prelink → NOP → payload → boot.
+
+## 2026-12-22 19:55 — hang after `[7, rank 2]` located to the kalloc fileset walk; survey of other iOS 27 ports; fix in CI
+
+### What the register dump says (real values, read off the panel with a clear-screen + vprintf panic hook)
+`x0 = 0xfffffff00b463bb8` (inside `kalloc_type_view_parse`), `x26 = 0xfffffff0073ef7c0`
+(the `LC_FILESET_ENTRY.vmaddr` of `com.apple.driver.AppleEffaceableStorage`, i.e. a kext header in root
+`__PRELINK_TEXT`), `far = 0xfffffff00b2dfc80` (`getsectbynamefromheader+0x1c`, the `ldr w8,[x0,#0x10]`
+that reads the kext header's `ncmds`), permission fault. The post-exception `pc` lands in `_intstack`
+(`0xfffffff00c54bcd0`) because the fault is taken while running on the boot stack.
+
+So the kernel dies in `kalloc_type_view_parse`'s **fileset branch**, walking the fileset entries in LC
+order: the first three kext headers (below the kernel member's `__TEXT`) are read fine, the first one
+above it (`0x73ef7c0`) faults. Patching that one call to return `NULL` (image-level test) lets the
+kernel get past rank 2 (it then panics later; the panel console does not scroll so the text is lost).
+
+### Not the cause (checked)
+- The layout is the upstream XnuPrelink layout: native `__TEXT` at `0xfffffff007184000` inside root
+  `__PRELINK_TEXT` (`0x700c000`, 0xdc4000), no `__TEXT_BOOT_EXEC`. houji (SM8650) has the identical
+  `0x7184000` placement and boots to userland.
+- BSS zero-fill: DarwinBoot zeroes `Used` = whole image incl. `__BOOTDATA` (`PlaceImage`), `__percpu`
+  and the intstack pages are zero in the image.
+- Boot args: the iOS 27 ports all run `use_contiguous_hint=0 -no_slto_panic kt_fixed_zones=120`
+  (houji fixed its `arm_vm_prot_finalize` contiguous-hint assert by editing only the payload
+  `unixnu.toml`). Added them to our payload (`kt=2` dropped, `serial=3`): **no change**, still rank 2.
+- `real_avail_end` clamping in `arm_vm_page_granular_helper`: PONG `gPhysSize` = first bank (4 GiB
+  window) so the KC range is not truncated.
+- Source walk of `arm_vm_prot_init` for the fileset case: `__PRELINK_TEXT` whole = RWNX, kernel
+  `__TEXT` = RNX, both EL1-readable; no negative-length gap call (guarded by the PLK sizes).
+
+### Fix in flight
+Source patch in the combined XNU patch (repo commit 4c6f33c5, CI run 51050767751): in the
+fileset walk of `kalloc_type_view_parse`, `continue` for every member other than
+`com.apple.kernel` (kext kalloc_type views keep the external size-class path). This is the
+source-level version of the image test that got past rank 2. Root-cause candidates still open for the
+kext-header permission: the L2-block "reincarnation" (`bzero` of the L3 table) in
+`arm_vm_page_granular_helper` when a protected range starts off an L2 boundary, which can blank
+neighbouring pages of the same L2 block.
+
+### Survey (GitHub, 8 iOS 27 ports + XnuPrelink)
+- No iOS 27 port patches `kalloc.c`; they pass kalloc_init with the stock fileset branch.
+- Only documented kalloc_init blocker elsewhere: shennong's `kalloc_type_create_zones_fixed`
+  zone-budget assert, fixed with `kt_fixed_zones=120` (we already had it).
+- The user's own HakiOS repos (`hakios-unicorn*`, same phone) take a different route: a custom
+  loader that signs the pointers itself and a NOUNDEFS arm64e kernel with no fileset at all; it
+  reaches `bsd_init` in QEMU. Not usable as a drop-in fix here, but it confirms the fileset
+  layout is the structural difference from the working iPadOS 18 (static prelink) boot.
