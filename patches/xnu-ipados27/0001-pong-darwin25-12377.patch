@@ -4200,7 +4200,7 @@ index 2467b24..0afdc39 100644
  			return;
  		} else if (error != ENOENT) {
 diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
-index b5633e4..5db111f 100644
+index b5633e4..88c2b9f 100644
 --- a/bsd/kern/kern_exit.c
 +++ b/bsd/kern/kern_exit.c
 @@ -78,6 +78,7 @@
@@ -4250,21 +4250,7 @@ index b5633e4..5db111f 100644
  #include <kdp/kdp_dyld.h>
  
  #include <kern/telemetry.h>
-@@ -1979,6 +2012,13 @@ proc_handle_critical_exit(proc_t p, int rv)
- 
- 	char *exit_reason_desc = exit_reason_get_string_desc(p->p_exit_reason);
- 
-+#if __arm64__
-+	if (current_proc() == p) {
-+		extern void sheng_dump_user_backtrace(const char *tag);
-+		sheng_dump_user_backtrace(proc_best_name(p));
-+	}
-+#endif /* __arm64__ */
-+
- 	if (p->p_exit_reason == OS_REASON_NULL) {
- 		printf("pid %d exited -- no exit reason available -- (signal %d, exit %d)\n",
- 		    proc_getpid(p), WTERMSIG(rv), WEXITSTATUS(rv));
-@@ -2037,10 +2077,32 @@ proc_prepareexit(proc_t p, int rv, boolean_t perf_notify)
+@@ -2037,6 +2070,20 @@ proc_prepareexit(proc_t p, int rv, boolean_t perf_notify)
  	task_t task = proc_task(p);
  
  
@@ -4284,18 +4270,6 @@ index b5633e4..5db111f 100644
 +
  	if (p->p_crash_behavior != 0 || p == initproc) {
  		proc_handle_critical_exit(p, rv);
- 	}
- 
-+	/* Bring-up: why the home-screen processes exit (the abort message travels in the exit reason). */
-+	if (!strcmp(p->p_name, "chronod") || !strcmp(p->p_name, "backboardd") || !strcmp(p->p_name, "SpringBoard")) {
-+		char *desc = p->p_exit_reason ? exit_reason_get_string_desc(p->p_exit_reason) : NULL;
-+		printf("sheng-exit: %s[%d] status 0x%x reason ns %u code 0x%llx: %s\n", p->p_name, proc_getpid(p), rv,
-+		    p->p_exit_reason ? p->p_exit_reason->osr_namespace : 0,
-+		    p->p_exit_reason ? (unsigned long long)p->p_exit_reason->osr_code : 0ULL, desc ? desc : "(no description)");
-+	}
-+
- 	if (task) {
- 		corpse_source = vm_map_is_corpse_source(get_task_map(task));
  	}
 diff --git a/bsd/kern/kern_ktrace.c b/bsd/kern/kern_ktrace.c
 index 57795c7..5856cc7 100644
@@ -15571,36 +15545,6 @@ index 648cb70..56dd282 100644
  				/*
  				 * Framebuffers would normally use VM_WIMG_RT, which
  				 * io_map doesn't support.  However this buffer is set up
-diff --git a/osfmk/device/iokit_rpc.c b/osfmk/device/iokit_rpc.c
-index fd3e49e..64bcd3f 100644
---- a/osfmk/device/iokit_rpc.c
-+++ b/osfmk/device/iokit_rpc.c
-@@ -125,6 +125,25 @@ iokit_lookup_connect_port(ipc_port_t port)
- 	return iokit_lookup_io_object(port, IKOT_IOKIT_CONNECT);
- }
- 
-+/* io_connect_map_memory_into_task (2863) and io_connect_unmap_memory_from_task (2864) on the native GPU driver's user client:
-+ * allowed past the sandbox's kobject filter (ipc_kobject_server_internal). Any other routine or object: false. */
-+extern boolean_t native_adreno_connect_granted(io_object_t obj);
-+boolean_t native_kobj_map_grant(ipc_port_t port, mach_msg_id_t msgh_id);
-+boolean_t
-+native_kobj_map_grant(ipc_port_t port, mach_msg_id_t msgh_id)
-+{
-+	if ((msgh_id != 2863 && msgh_id != 2864) || !IP_VALID(port) || ip_type(port) != IKOT_IOKIT_CONNECT) {
-+		return FALSE;
-+	}
-+	io_object_t obj = iokit_lookup_connect_port(port);
-+	if (!obj) {
-+		return FALSE;
-+	}
-+	boolean_t granted = native_adreno_connect_granted(obj);
-+	iokit_remove_connect_reference(obj);
-+	return granted;
-+}
-+
- MIGEXTERN io_object_t
- iokit_lookup_ident_port(ipc_port_t port)
- {
 diff --git a/osfmk/ipc/mach_port.c b/osfmk/ipc/mach_port.c
 index 7ef6a22..1ef8b23 100644
 --- a/osfmk/ipc/mach_port.c
