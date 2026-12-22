@@ -1071,3 +1071,31 @@ that calls `kalloc_init` (rank 2) is exactly where the kernel dies.
 Applied to the fuzz tree: 0565, 0566, 0567 cleanly; 0564 per-file (24 files applied; only the
 `osfmk/kern/exception.c` sheng exception-ring diagnostics hunk skipped). Combined patch pushed as
 `8a02caff` → CI run **51054125778**. Next: download, prelink, UFS-gate NOP, payload, boot.
+
+## 2026-12-22 21:25 — T0SZ_USER fix from mondrian: kernel passes kalloc_init and reaches PE_init_iokit; next stop is a stale kext data pointer
+
+CI run 51061402421 (commit 7bc7119c, mondrian 0564/0565/0566/0567 ported) is green after dropping
+three 0564 hunks that referenced symbols of patches we do not carry (iokit_rpc.c/adreno grant,
+kern_exit.c/sheng dmesg ring, ipc_kobject.c; vm_dyld_pager.c reverted too). Built kernel →
+`/root/12s-ios/out/kernel-prelinked-ios27-t0sz-ufs-nop.macho`, boot-ios27.img sha `a031a2be…`.
+
+**Boot 21:10: the kernel gets far past `[7, rank 2]`.** New panic (formatted, on the panel):
+
+    Unexpected fault in kernel static region at pc 0xfffffff00b294124, lr 0xfffffff00b2940e4
+    (OSMetaClass::postModLoad+0x310)
+    x21 = 0xfffffff00da591d0   esr = 0x96000006   far = 0xfffffff00da591e0
+    chain: PE_init_iokit → OSlibkernInit → OSRuntimeInitializeCPP → OSMetaClass::postModLoad
+    x23 = skmem_region_lock+8, x25 = sOSMetaClassMeta, x26 = 0xfffffff00c893000
+
+`ldr x21,[x21,#0x10]` walks the OSMetaClass list; x21 = `IOBlockStorageDevice::gMetaClass` at the
+**old Apple-kernelcache address 0xfffffff00da591d0**, which is not mapped in our image (top VA
+0xc8fc000). The prelinked image has exactly **3 slots** left with addresses beyond our image,
+all in the kernel member's `__DATA_CONST` (`__auth_ptr`):
+0xfffffff007dd0000 → gMetaClass(0xda591d0), 0xfffffff007dd0008 → `_ZTV20IOBlockStorageDevice`
+(0xcb7c810), 0xfffffff007e9baf8 → gMetaClass again. The native kernel carries them as absolute
+symbols (`A` in llvm-nm), i.e. unresolved externals to the retained IOStorageFamily kext that the
+prelink emitter did not bind (its 24A446 fixture hash 38e6d9fa does not match our kernelcache
+fa07057b; the source has no other mention of IOBlockStorageDevice).
+
+**Next**: bind those three kernel→kext data references (find the real gMetaClass/vtable addresses
+in the retained IOStorageFamily kext, or teach the emitter/fixture to name them) and retry.
