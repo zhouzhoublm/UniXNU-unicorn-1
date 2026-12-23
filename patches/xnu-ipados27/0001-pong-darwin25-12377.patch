@@ -13710,14 +13710,14 @@ index 07143d5..6b3166e 100644
  	__builtin_arm_wsr64("S3_1_C15_C13_4", CNTP_CTL_EL0_IMASKED);
  #endif
 diff --git a/osfmk/arm64/machine_routines_asm.s b/osfmk/arm64/machine_routines_asm.s
-index 864fb20..671dc50 100644
+index 864fb20..7e2e2a9 100644
 --- a/osfmk/arm64/machine_routines_asm.s
 +++ b/osfmk/arm64/machine_routines_asm.s
 @@ -107,6 +107,11 @@ Lcre_start_\@:
  	.globl EXT(ml_enable_user_jop_key)
  LEXT(ml_enable_user_jop_key)
  	ARM64_PROLOG
-+#if HAS_NATIVE_PAC
++#if HAS_NATIVE_PAC || !HAS_PARAVIRTUALIZED_PAC
 +	/* The kernel and every process share one key set; nothing to switch. */
 +	mov		x0, #0
 +	ret
@@ -13729,7 +13729,7 @@ index 864fb20..671dc50 100644
  	.globl EXT(ml_disable_user_jop_key)
  LEXT(ml_disable_user_jop_key)
  	ARM64_PROLOG
-+#if HAS_NATIVE_PAC
++#if HAS_NATIVE_PAC || !HAS_PARAVIRTUALIZED_PAC
 +	ret
 +#endif /* HAS_NATIVE_PAC */
  #if HAS_PARAVIRTUALIZED_PAC
@@ -17310,10 +17310,10 @@ index 75938b5..36a449e 100644
  
 diff --git a/pexpert/pexpert/arm64/PONG.h b/pexpert/pexpert/arm64/PONG.h
 new file mode 100644
-index 0000000..a7757b2
+index 0000000..a161a4b
 --- /dev/null
 +++ b/pexpert/pexpert/arm64/PONG.h
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,44 @@
 +// SPDX-License-Identifier: BSD-2-Clause-Patent
 +#ifndef _PEXPERT_ARM64_PONG_H
 +#define _PEXPERT_ARM64_PONG_H
@@ -17334,9 +17334,11 @@ index 0000000..a7757b2
 +/* Native PAC is an architecture/profile decision, never an arm64 boot-arg.
 + * Enable only after every enabled CPU and EL2 access satisfy the upstream
 + * arm64e requirements. Current22H374 remains arm64 with this flag unset. */
-+#if defined(__arm64e__) && defined(XNU_PONG_NATIVE_PAC) && XNU_PONG_NATIVE_PAC
++#if defined(__arm64e__)
 +#define HAS_APPLE_PAC 1
++#if defined(XNU_PONG_NATIVE_PAC) && XNU_PONG_NATIVE_PAC
 +#define HAS_NATIVE_PAC 1
++#endif
 +#endif
 +
 +/* SM8475 sets PSTATE.PAN on exception entry; copyio must lift it around
