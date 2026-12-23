@@ -275,7 +275,9 @@ jobs:
       run: "OUT=../UniXNU/out/unicorn/${OS_PROFILE}/unicorn_ipados18\necho \"== 关键开关（.config 里没有就由 device defconfig 兜底）==\"\ngrep -E 'PONG_(POWER|WIFI|BACKLIGHT|APFS_DEBUG|ADRENO_PLATFORM)|OWNER_CACHE_MOUNT' \"$OUT/.config\" || echo \"(.config 不含 PONG_* 键)\"\nset +e\npython3 kits/PongPlatform24/build-kernel.py \\\n    --artifact-dir \"$OUT/kernel\" \\\n    --tree \"$OUT/tree\" \\\n    --config-path \"$OUT/.config\" \\\n    --hardware-dtb \"$OUT/device-tree/hardware.dtb\" \\\n    --jobs 4\nrc=$?\nif [ $rc -ne 0 ]; then\n  echo \"=== kit builder failed (rc=$rc); inner build log tail ===\"\n  LOG=$(ls -t ../build/unicorn/build-*.log 2>/dev/null | head -1)\n  if [ -n \"${LOG:-}\" ]; then echo \"log: $LOG\"; tail -120 \"$LOG\"; else echo \"no inner build log\"; fi\n  exit $rc\nfi\nls -l \"$OUT/kernel\" || true\nls -l \"$OUT/tree/build/xnu/ios-obj/DEVELOPMENT_ARM64_PONG/\" | head -20 || true\n"
     - name: build fileset reference kernel (RELEASE BCM2837, unstripped)
       continue-on-error: true
-      if: ${{ inputs.ios27 }} || inputs.os_profile == 'ios-27.0.1-24A446'
+      # Runs even when the PONG kernel step failed: the XNU tree and the fakeroot SDK are complete
+      # after installhdrs, and this kernel does not link the PONG platform archives.
+      if: ${{ !cancelled() && (inputs.ios27 || inputs.os_profile == 'ios-27.0.1-24A446') }}
       working-directory: device
       env:
         UNIXNU_DEVICE: ${{ github.workspace }}/device
@@ -364,7 +366,7 @@ jobs:
         echo "llvm-nm symbol count: $("$NM" "$DEST/mach.release.bcm2837.unstripped.noctf" 2>/dev/null | wc -l | tr -d ' ')"
     - name: upload fileset reference kernel
       continue-on-error: true
-      if: ${{ inputs.ios27 }} || inputs.os_profile == 'ios-27.0.1-24A446'
+      if: ${{ !cancelled() && (inputs.ios27 || inputs.os_profile == 'ios-27.0.1-24A446') }}
       uses: actions/upload-artifact@v4
       with:
         name: fileset-reference-kernel
