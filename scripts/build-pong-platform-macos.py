@@ -22,7 +22,7 @@ def main():
     parser.add_argument('--skip-image-verification', action='store_true')
     args = parser.parse_args()
     tree = args.tree.resolve()
-    if platform.system() not in ('Darwin', 'Linux') or platform.machine() not in ('x86_64', 'aarch64'):
+    if platform.system() not in ('Darwin', 'Linux') or platform.machine() not in ('x86_64', 'aarch64', 'arm64'):
         raise SystemExit('This continuation uses the Intel macOS toolchain')
     out = tree / 'build/armdt-platform'
     out.mkdir(parents=True, exist_ok=True)
