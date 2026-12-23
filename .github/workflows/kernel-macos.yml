@@ -56,7 +56,7 @@ env:
 jobs:
   kernel:
     name: kernel + payload + boot image
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 240
     steps:
     - name: checkout device repository
@@ -237,8 +237,8 @@ jobs:
         if [ "${{ inputs.ios27 }}" = "true" ]; then
           # arm64e is only usable with the board's own PAC key setup.
           grep -q "^CONFIG_XNU_PONG_NATIVE_PAC=" configs/unicorn_ipados18_defconfig \
-            && sed -i '' -e 's/^CONFIG_XNU_PONG_NATIVE_PAC=.*/CONFIG_XNU_PONG_NATIVE_PAC=y/' configs/unicorn_ipados18_defconfig \
-            || echo "CONFIG_XNU_PONG_NATIVE_PAC=y" >> configs/unicorn_ipados18_defconfig
+            && sed -i '' -e 's/^CONFIG_XNU_PONG_NATIVE_PAC=.*/CONFIG_XNU_PONG_NATIVE_PAC=n/' configs/unicorn_ipados18_defconfig \
+            || echo "CONFIG_XNU_PONG_NATIVE_PAC=n" >> configs/unicorn_ipados18_defconfig
           # 2026-12-21: the PONG diagnostics are BACK ON (the v3 22H374 build had them):
           # ramoops console, the volatile panic log and APFS debug output are the only
           # channels that survive an early hang on this board. The fileset layout room is
@@ -475,7 +475,7 @@ jobs:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   userdata:
     name: userdata image (macOS)
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 300
     outputs:
       staged: ${{ steps.userland.outputs.staged }}
