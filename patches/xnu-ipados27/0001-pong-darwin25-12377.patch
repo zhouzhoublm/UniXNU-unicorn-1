@@ -7424,13 +7424,13 @@ index e3c0911..f7f0a73 100644
 +#endif
 diff --git a/iokit/Kernel/MiniAppleKeyStore.cpp b/iokit/Kernel/MiniAppleKeyStore.cpp
 new file mode 100644
-index 0000000..f5bf967
+index 0000000..9298801
 --- /dev/null
 +++ b/iokit/Kernel/MiniAppleKeyStore.cpp
 @@ -0,0 +1,287 @@
 +/*
-+ * Pong development AppleKeyStore compatibility service, adapted from the
-+ * supplied MiniAppleKeyStore from the earlier port.
++ * Pong development MiniPongKeyStore compatibility service, adapted from the
++ * supplied MiniMiniPongKeyStore from the earlier port.
 + *
 + * This is explicitly a volatile software keybag with no passcode and no
 + * hardware-backed secrets. It implements the earlier port's complete development
@@ -7525,33 +7525,33 @@ index 0000000..f5bf967
 +	return length;
 +}
 +
-+class AppleKeyStore : public IOService
++class MiniPongKeyStore : public IOService
 +{
-+	OSDeclareDefaultStructors(AppleKeyStore);
++	OSDeclareDefaultStructors(MiniPongKeyStore);
 +public:
 +	bool start(IOService *provider) APPLE_KEXT_OVERRIDE;
 +};
-+OSDefineMetaClassAndStructors(AppleKeyStore, IOService);
++OSDefineMetaClassAndStructors(MiniPongKeyStore, IOService);
 +
 +bool
-+AppleKeyStore::start(IOService *provider)
++MiniPongKeyStore::start(IOService *provider)
 +{
 +	if (!IOService::start(provider)) return false;
-+	if (!setProperty(kIOUserClientClassKey, "AppleKeyStoreUserClient") ||
++	if (!setProperty(kIOUserClientClassKey, "MiniPongKeyStoreUserClient") ||
 +	    !setProperty("PongVolatileSoftwareKeybag", kOSBooleanTrue)) {
-+		IOLog("MiniAppleKeyStore: incomplete software keybag properties; service not published\n");
++		IOLog("MiniMiniPongKeyStore: incomplete software keybag properties; service not published\n");
 +		IOService::stop(provider);
 +		return false;
 +	}
-+	setName("AppleKeyStore");
++	setName("MiniPongKeyStore");
 +	registerService();
-+	IOLog("MiniAppleKeyStore: no-passcode software keybag published; software wrap/unwrap enabled\n");
++	IOLog("MiniMiniPongKeyStore: no-passcode software keybag published; software wrap/unwrap enabled\n");
 +	return true;
 +}
 +
-+class AppleKeyStoreUserClient : public IOUserClient
++class MiniPongKeyStoreUserClient : public IOUserClient
 +{
-+	OSDeclareDefaultStructors(AppleKeyStoreUserClient);
++	OSDeclareDefaultStructors(MiniPongKeyStoreUserClient);
 +	static IOReturn answer(IOExternalMethodArguments *, const uint8_t *, size_t);
 +public:
 +	IOReturn clientClose(void) APPLE_KEXT_OVERRIDE;
@@ -7559,17 +7559,17 @@ index 0000000..f5bf967
 +	IOReturn externalMethod(uint32_t, IOExternalMethodArguments *,
 +	    IOExternalMethodDispatch *, OSObject *, void *) APPLE_KEXT_OVERRIDE;
 +};
-+OSDefineMetaClassAndStructors(AppleKeyStoreUserClient, IOUserClient);
++OSDefineMetaClassAndStructors(MiniPongKeyStoreUserClient, IOUserClient);
 +
 +IOReturn
-+AppleKeyStoreUserClient::clientClose(void)
++MiniPongKeyStoreUserClient::clientClose(void)
 +{
 +	if (!isInactive()) terminate();
 +	return kIOReturnSuccess;
 +}
 +
 +IOReturn
-+AppleKeyStoreUserClient::registerNotificationPort(mach_port_t port,
++MiniPongKeyStoreUserClient::registerNotificationPort(mach_port_t port,
 +    __unused UInt32 type, __unused io_user_reference_t refCon)
 +{
 +	/* No hardware-backed keys/bags are ever queued for backup. */
@@ -7589,7 +7589,7 @@ index 0000000..f5bf967
 +}
 +
 +IOReturn
-+AppleKeyStoreUserClient::answer(IOExternalMethodArguments *args,
++MiniPongKeyStoreUserClient::answer(IOExternalMethodArguments *args,
 +    const uint8_t *bytes, size_t length)
 +{
 +	if (args->structureOutputDescriptor) {
@@ -7612,7 +7612,7 @@ index 0000000..f5bf967
 +}
 +
 +IOReturn
-+AppleKeyStoreUserClient::externalMethod(uint32_t selector,
++MiniPongKeyStoreUserClient::externalMethod(uint32_t selector,
 +    IOExternalMethodArguments *args, __unused IOExternalMethodDispatch *dispatch,
 +    __unused OSObject *target, __unused void *reference)
 +{
@@ -7695,7 +7695,7 @@ index 0000000..f5bf967
 +		char procname[32] = "?";
 +		gAKSLogged[selector / 64] |= 1ULL << (selector % 64);
 +		proc_selfname(procname, sizeof(procname));
-+		IOLog("MiniAppleKeyStore: %s[%d] selector 0x%x unsupported\n",
++		IOLog("MiniMiniPongKeyStore: %s[%d] selector 0x%x unsupported\n",
 +		    procname, proc_selfpid(), selector);
 +	}
 +	return kIOReturnUnsupported;
@@ -7705,10 +7705,10 @@ index 0000000..f5bf967
 +MiniAppleKeyStoreStart(void)
 +{
 +	IOService *resources = IOService::getResourceService();
-+	AppleKeyStore *store = OSTypeAlloc(AppleKeyStore);
++	MiniPongKeyStore *store = OSTypeAlloc(MiniPongKeyStore);
 +	if (!resources || !store || !store->init() || !store->attach(resources)) {
 +		OSSafeReleaseNULL(store);
-+		IOLog("MiniAppleKeyStore: software service creation failed\n");
++		IOLog("MiniMiniPongKeyStore: software service creation failed\n");
 +		return;
 +	}
 +	if (!store->start(resources)) store->detach(resources);
@@ -9405,7 +9405,7 @@ index 0000000..5e452ac
 +#endif /* Pong development software framebuffer */
 diff --git a/iokit/Kernel/MiniIOSurface.cpp b/iokit/Kernel/MiniIOSurface.cpp
 new file mode 100644
-index 0000000..890f997
+index 0000000..0d4847b
 --- /dev/null
 +++ b/iokit/Kernel/MiniIOSurface.cpp
 @@ -0,0 +1,2323 @@
@@ -9414,7 +9414,7 @@ index 0000000..890f997
 + *
 + * A surface is a piece of wired kernel memory: one page of state that clients read directly,
 + * followed by the pixels. Every client that knows a surface has the whole of it mapped once.
-+ * Surfaces travel between processes as Mach send rights (IOSurfaceSendRight) or by number.
++ * Surfaces travel between processes as Mach send rights (MiniPongSurfSendRight) or by number.
 + *
 + * What is not here: child aliasing, backing-page purgeability, compression,
 + * asynchronous notifications. Linear wrapped client memory is pinned and shared.
@@ -10347,9 +10347,9 @@ index 0000000..890f997
 +/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 +
 +/* What a Mach send right for a surface points at. Holds the surface while any right exists. */
-+class IOSurfaceSendRight : public OSObject
++class MiniPongSurfSendRight : public OSObject
 +{
-+	OSDeclareDefaultStructors(IOSurfaceSendRight);
++	OSDeclareDefaultStructors(MiniPongSurfSendRight);
 +
 +public:
 +	MiniIOSurface * surface;
@@ -10362,10 +10362,10 @@ index 0000000..890f997
 +	virtual void free(void) APPLE_KEXT_OVERRIDE;
 +};
 +
-+OSDefineMetaClassAndStructors(IOSurfaceSendRight, OSObject);
++OSDefineMetaClassAndStructors(MiniPongSurfSendRight, OSObject);
 +
 +void
-+IOSurfaceSendRight::free(void)
++MiniPongSurfSendRight::free(void)
 +{
 +	MiniIOSurfaceDrop(surface);
 +	surface = NULL;
@@ -10955,7 +10955,7 @@ index 0000000..890f997
 +{
 +	IOReturn ret;
 +	OSObject * obj = NULL;
-+	IOSurfaceSendRight * right;
++	MiniPongSurfSendRight * right;
 +	struct minisurf_client_ref * ref;
 +	bool known;
 +
@@ -10963,7 +10963,7 @@ index 0000000..890f997
 +		return kIOReturnBadArgument;
 +	}
 +	ret = copyObjectForPortNameInTask(fTask, (mach_port_name_t) args->scalarInput[0], &obj);
-+	right = OSDynamicCast(IOSurfaceSendRight, obj);
++	right = OSDynamicCast(MiniPongSurfSendRight, obj);
 +	if (ret != kIOReturnSuccess || right == NULL || right->surface == NULL) {
 +		static unsigned said;
 +
@@ -11016,10 +11016,10 @@ index 0000000..890f997
 +mach_port_name_t
 +MiniPongSurfUserClient::makeSendRight(task_t task, MiniIOSurface * s)
 +{
-+	IOSurfaceSendRight * right;
++	MiniPongSurfSendRight * right;
 +	mach_port_name_t name = 0;
 +
-+	right = OSTypeAlloc(IOSurfaceSendRight);
++	right = OSTypeAlloc(MiniPongSurfSendRight);
 +	if (right == NULL || !right->init()) {
 +		OSSafeReleaseNULL(right);
 +		return 0;
@@ -11317,7 +11317,7 @@ index 0000000..890f997
 +       args->scalarInput[1]>1 || args->scalarInput[2]>1)return kIOReturnBadArgument;
 +    OSObject *object=nullptr;
 +    IOReturn result=copyObjectForPortNameInTask(fTask,(mach_port_name_t)args->scalarInput[0],&object);
-+    auto *right=OSDynamicCast(IOSurfaceSendRight,object);
++    auto *right=OSDynamicCast(MiniPongSurfSendRight,object);
 +    if(result || !right || !right->surface){OSSafeReleaseNULL(object);return kIOReturnNotPermitted;}
 +    auto *surface=right->surface;
 +    IOLockLock(gSurfaceLock);
