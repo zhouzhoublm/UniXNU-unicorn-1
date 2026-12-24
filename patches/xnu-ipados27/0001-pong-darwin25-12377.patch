@@ -154,10 +154,10 @@ index 0906700..9d96541 100644
  
 diff --git a/bsd/dev/k60_usblog.c b/bsd/dev/k60_usblog.c
 new file mode 100644
-index 0000000..1723029
+index 0000000..6182762
 --- /dev/null
 +++ b/bsd/dev/k60_usblog.c
-@@ -0,0 +1,1703 @@
+@@ -0,0 +1,1721 @@
 +/*
 + * K60 (mondrian, SM8475): USB kernel log channel, full CDC-ACM console
 + * (boot-arg k60_usblog=2). The DWC3 device controller exposes a standard
@@ -218,6 +218,24 @@ index 0000000..1723029
 +#include <sys/reboot.h>          /* 0319: reboot_kernel() */
 +
 +extern vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
++/*
++ * xnu-12377 PONG port: after VM/IOKit are up, io_map() (kmem_alloc KMA_IO +
++ * pmap_map) yields device mappings whose reads take a synchronous external
++ * abort (ESR 0x96000010 at the apps-SMMU mapping), while the same registers
++ * read fine through IOMemoryDescriptor mappings (NativeUfs). The early
++ * arm_init probe keeps ml_io_map (boot-time pmap_map_bd path, which works);
++ * every later mapping uses native_pong_io_map().
++ */
++extern vm_offset_t native_pong_io_map(uint64_t, uint64_t);
++#include <kern/startup.h>
++static vm_offset_t usblog_map(vm_offset_t pa, vm_size_t size)
++{
++	if (startup_phase >= STARTUP_SUB_KMEM && native_pong_io_map) {
++		vm_offset_t va = native_pong_io_map((uint64_t)pa, (uint64_t)size);
++		if (va) return va;
++	}
++	return ml_io_map(pa, size);
++}
 +/* vm/pmap.h does not expose this one in the BSD compilation unit. */
 +extern ppnum_t pmap_find_phys(pmap_t pmap, addr64_t va);
 +/*
@@ -398,8 +416,8 @@ index 0000000..1723029
 +static bool
 +k60_prime_restart(int target)
 +{
-+	vm_offset_t core = ml_io_map(K60_SPMI_CORE_PA, K60_SPMI_CORE_SIZE);
-+	vm_offset_t cfg  = ml_io_map(K60_SPMI_CONFIG_PA, K60_SPMI_CONFIG_SIZE);
++	vm_offset_t core = usblog_map(K60_SPMI_CORE_PA, K60_SPMI_CORE_SIZE);
++	vm_offset_t cfg  = usblog_map(K60_SPMI_CONFIG_PA, K60_SPMI_CONFIG_SIZE);
 +	uint32_t version, count;
 +	int apid = -1;
 +
@@ -423,10 +441,10 @@ index 0000000..1723029
 +		return false;
 +	}
 +	k60_spmi_apid = (unsigned)apid;
-+	k60_spmi_observer = ml_io_map(K60_SPMI_OBSERVER_PA,
++	k60_spmi_observer = usblog_map(K60_SPMI_OBSERVER_PA,
 +	    (k60_spmi_apid * 0x20 + 0x20 + 4095) & ~4095u);
-+	k60_spmi_channel = ml_io_map(K60_SPMI_CHANNEL_PA + k60_spmi_apid * 4096, 4096);
-+	k60_imem = ml_io_map(K60_IMEM_PA, K60_IMEM_SIZE);
++	k60_spmi_channel = usblog_map(K60_SPMI_CHANNEL_PA + k60_spmi_apid * 4096, 4096);
++	k60_imem = usblog_map(K60_IMEM_PA, K60_IMEM_SIZE);
 +	if (!k60_spmi_observer || !k60_spmi_channel || !k60_imem) {
 +		return false;
 +	}
@@ -530,7 +548,7 @@ index 0000000..1723029
 +static void
 +smmu_dump_state(void)
 +{
-+	vm_offset_t s = ml_io_map(APPS_SMMU_PA, APPS_SMMU_SIZE);
++	vm_offset_t s = usblog_map(APPS_SMMU_PA, APPS_SMMU_SIZE);
 +	if (s == 0) {
 +		printf("K60 USBLOG: apps_smmu map failed\n");
 +		return;
@@ -562,7 +580,7 @@ index 0000000..1723029
 +	uint32_t gdscr, cbcr[sizeof(usb_cbcr) / sizeof(usb_cbcr[0])];
 +	bool clocks_on = true;
 +
-+	vm_offset_t gcc = ml_io_map(GCC_PA, GCC_SIZE);
++	vm_offset_t gcc = usblog_map(GCC_PA, GCC_SIZE);
 +	if (gcc == 0) {
 +		printf("K60 USBLOG: GCC map failed\n");
 +		return;
@@ -581,7 +599,7 @@ index 0000000..1723029
 +		return;
 +	}
 +	{
-+		vm_offset_t dwc = ml_io_map(DWC3_PA, DWC3_SIZE);
++		vm_offset_t dwc = usblog_map(DWC3_PA, DWC3_SIZE);
 +		if (dwc != 0) {
 +			printf("K60 USBLOG: DWC3 GSNPSID 0x%08x GCTL 0x%08x GSTS 0x%08x GUSB2PHYCFG 0x%08x\n",
 +			    usb_rd(dwc, 0xc120), usb_rd(dwc, 0xc110), usb_rd(dwc, 0xc118), usb_rd(dwc, 0xc200));
@@ -594,7 +612,7 @@ index 0000000..1723029
 +		}
 +	}
 +	{
-+		vm_offset_t phy = ml_io_map(EUSB2_PA, EUSB2_SIZE);
++		vm_offset_t phy = usblog_map(EUSB2_PA, EUSB2_SIZE);
 +		if (phy != 0) {
 +			/* eUSB2 hsphy window; offsets are informational only (QUSB2 layout). */
 +			printf("K60 USBLOG: eUSB2[0x88e3000] +0x1a0 0x%08x +0x210 0x%08x +0x240 0x%08x +0x254 0x%08x\n",
@@ -832,7 +850,7 @@ index 0000000..1723029
 +static int
 +smmu_usb_bypass(uint64_t dma, uint64_t bytes)
 +{
-+	vm_offset_t s = ml_io_map(APPS_SMMU_PA, APPS_SMMU_SIZE);
++	vm_offset_t s = usblog_map(APPS_SMMU_PA, APPS_SMMU_SIZE);
 +	if (s == 0) {
 +		printf("K60 USBLOG: apps_smmu map failed\n");
 +		return -1;
@@ -1630,7 +1648,7 @@ index 0000000..1723029
 +	smmu_dump_state();
 +
 +	/* C3: wait for the UFS SMMU takeover (stream 0xe0) to complete. */
-+	vm_offset_t smmu = ml_io_map(APPS_SMMU_PA, APPS_SMMU_SIZE);
++	vm_offset_t smmu = usblog_map(APPS_SMMU_PA, APPS_SMMU_SIZE);
 +	if (smmu == 0) {
 +		printf("K60 USBLOG: apps_smmu map failed; USB skipped\n");
 +		ud_worker_exit();
@@ -1650,7 +1668,7 @@ index 0000000..1723029
 +	printf("K60 USBLOG: UFS SMMU ready after %u ms\n", waited * 500);
 +
 +	/* Same gate as the probe: never touch a gated DWC3 block. */
-+	vm_offset_t gcc = ml_io_map(GCC_PA, GCC_SIZE);
++	vm_offset_t gcc = usblog_map(GCC_PA, GCC_SIZE);
 +	if (gcc == 0) {
 +		printf("K60 USBLOG: GCC map failed; gadget not started\n");
 +		ud_worker_exit();
@@ -1663,7 +1681,7 @@ index 0000000..1723029
 +		    gdscr, master, cfg_noc);
 +		ud_worker_exit();
 +	}
-+	ud.dwc = ml_io_map(DWC3_PA, DWC3_SIZE);
++	ud.dwc = usblog_map(DWC3_PA, DWC3_SIZE);
 +	if (ud.dwc == 0) {
 +		printf("K60 USBLOG: DWC3 map failed; gadget not started\n");
 +		ud_worker_exit();
@@ -1751,7 +1769,7 @@ index 0000000..1723029
 +
 +	/* Forced VBUS override (K60 has no PMIC session reporter); latch check
 +	 * is a hard gate (review U-E). */
-+	vm_offset_t qs = ml_io_map(QSCRATCH_PA, 0x100);
++	vm_offset_t qs = usblog_map(QSCRATCH_PA, 0x100);
 +	if (qs == 0) {
 +		printf("K60 USBLOG: QSCRATCH map failed; gadget not started\n");
 +		ud_worker_exit();
