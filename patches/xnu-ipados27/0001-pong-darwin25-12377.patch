@@ -7744,13 +7744,13 @@ index 0000000..fe0dc35
 +#endif /* _IOKIT_MINIDRIVERS_H */
 diff --git a/iokit/Kernel/MiniIOMobileFramebuffer.cpp b/iokit/Kernel/MiniIOMobileFramebuffer.cpp
 new file mode 100644
-index 0000000..b1d6524
+index 0000000..5e452ac
 --- /dev/null
 +++ b/iokit/Kernel/MiniIOMobileFramebuffer.cpp
 @@ -0,0 +1,1655 @@
 +/*
-+ * MiniMiniPongFramebuffer: a stand-in for Apple's display driver family, as seen by
-+ * MiniPongFramebuffer.framework (and through it by CoreAnimation's window server).
++ * MiniIOSurface: a stand-in for Apple's display driver family, as seen by
++ * MiniPongFb.framework (and through it by CoreAnimation's window server).
 + *
 + * The display is the framebuffer the boot loader left us (the one the kernel's text console
 + * draws on). There is no hardware behind it that we drive: a "swap" copies the pixels of the
@@ -7964,9 +7964,9 @@ index 0000000..b1d6524
 +
 +static IORegistryEntry * createDisplayNode(void);
 +
-+class MiniPongFramebuffer : public IOService
++class MiniPongFb : public IOService
 +{
-+	OSDeclareDefaultStructors(MiniPongFramebuffer);
++	OSDeclareDefaultStructors(MiniPongFb);
 +
 +public:
 +	IOLock *        fLock;
@@ -8056,7 +8056,7 @@ index 0000000..b1d6524
 +	uint32_t *      fHelperBlend[7];
 +};
 +
-+OSDefineMetaClassAndStructors(MiniPongFramebuffer, IOService);
++OSDefineMetaClassAndStructors(MiniPongFb, IOService);
 +
 +static bool
 +setNumber(OSDictionary * dict, const char * key, uint64_t value)
@@ -8081,7 +8081,7 @@ index 0000000..b1d6524
 +#define kFBColorID      1
 +
 +bool
-+MiniPongFramebuffer::publishModes(void)
++MiniPongFb::publishModes(void)
 +{
 +	OSDictionary * timing = OSDictionary::withCapacity(8);
 +	OSDictionary * horizontal = OSDictionary::withCapacity(4);
@@ -8127,7 +8127,7 @@ index 0000000..b1d6524
 +
 +/* Only used before any presenter/helper has been launched. */
 +bool
-+MiniPongFramebuffer::failStart(IOService * provider)
++MiniPongFb::failStart(IOService * provider)
 +{
 +	if (fStartingDisplayNode != NULL) {
 +		fStartingDisplayNode->detachAll(gIODTPlane);
@@ -8144,7 +8144,7 @@ index 0000000..b1d6524
 +}
 +
 +bool
-+MiniPongFramebuffer::start(IOService * provider)
++MiniPongFb::start(IOService * provider)
 +{
 +	thread_t thread;
 +
@@ -8155,14 +8155,14 @@ index 0000000..b1d6524
 +	PE_parse_boot_argn("pong_gpu_only", &gpuOnly, sizeof(gpuOnly));
 +	fGpuOnly = gpuOnly != 0;
 +	if (vinfo.v_baseaddr == 0 || vinfo.v_width == 0 || vinfo.v_height == 0 || vinfo.v_depth != 32) {
-+		IOLog("MiniMiniPongFramebuffer: no usable boot framebuffer (%ux%u, depth %u)\n", vinfo.v_width, vinfo.v_height,
++		IOLog("MiniIOSurface: no usable boot framebuffer (%ux%u, depth %u)\n", vinfo.v_width, vinfo.v_height,
 +		    vinfo.v_depth);
 +		return false;
 +	}
 +	if (vinfo.v_width > 16384 || vinfo.v_height > 16384 ||
 +	    vinfo.v_rowbytes < vinfo.v_width * 4 ||
 +	    (uint64_t)vinfo.v_baseaddr > ~0ULL - (uint64_t)vinfo.v_rowbytes * vinfo.v_height) {
-+		IOLog("MiniMiniPongFramebuffer: invalid boot framebuffer range\n");
++		IOLog("MiniIOSurface: invalid boot framebuffer range\n");
 +		return false;
 +	}
 +	fBase = (uint8_t *) vinfo.v_baseaddr;
@@ -8175,7 +8175,7 @@ index 0000000..b1d6524
 +	fColumn = IONewZero(uint32_t, vinfo.v_width);
 +	fColumnWeight = IONewZero(uint16_t, vinfo.v_width);
 +	if (!fLock || !fSwapLock || !fHelperLock || !fColumn || !fColumnWeight) {
-+		IOLog("MiniMiniPongFramebuffer: no memory for display state\n");
++		IOLog("MiniIOSurface: no memory for display state\n");
 +		return failStart(provider);
 +	}
 +	fThreads = gThreads >= 1 && gThreads <= 8 ? gThreads : 1;
@@ -8214,17 +8214,17 @@ index 0000000..b1d6524
 +				}
 +			}
 +		} else {
-+			IOLog("MiniMiniPongFramebuffer: invalid fbscale=%u; retain native workspace\n", scale);
++			IOLog("MiniIOSurface: invalid fbscale=%u; retain native workspace\n", scale);
 +		}
 +	}
 +	fDiff = gDiff != 0;
 +	fDiffLeft = fDiffTop = ~0u;
-+	IOLog("MiniMiniPongFramebuffer: display %ux%u on a panel of %ux%u (%u bytes per row)\n", fWidth, fHeight,
++	IOLog("MiniIOSurface: display %ux%u on a panel of %ux%u (%u bytes per row)\n", fWidth, fHeight,
 +	    fPanelWidth, fPanelHeight, fRowBytes);
 +
-+	if (!setProperty(kIOUserClientClassKey, "MiniPongFramebufferUserClient") ||
++	if (!setProperty(kIOUserClientClassKey, "MiniPongFbUserClient") ||
 +	    !setProperty("PongSoftwareRenderer", kOSBooleanTrue) || !publishModes()) {
-+		IOLog("MiniMiniPongFramebuffer: incomplete display mode; service not published\n");
++		IOLog("MiniIOSurface: incomplete display mode; service not published\n");
 +		return failStart(provider);
 +	}
 +	/* Pong REC DRM and its selected NT37705 timing expose 1080x2412 at
@@ -8243,23 +8243,23 @@ index 0000000..b1d6524
 +	refresh->setObject("displayRefreshStepMachTime", step);
 +	setProperty("IOMFBDisplayRefresh", refresh);
 +	OSSafeReleaseNULL(interval); OSSafeReleaseNULL(step); OSSafeReleaseNULL(refresh);
-+	IOLog("MiniMiniPongFramebuffer: Pong fixed refresh %u Hz, 1080x2412 NT37705 mode; GPU frame rate observed separately\n", refreshHz());
++	IOLog("MiniIOSurface: Pong fixed refresh %u Hz, 1080x2412 NT37705 mode; GPU frame rate observed separately\n", refreshHz());
 +	fStartingDisplayNode = createDisplayNode();
 +	if (fStartingDisplayNode == NULL) {
-+		IOLog("MiniMiniPongFramebuffer: incomplete display DT node; service not published\n");
++		IOLog("MiniIOSurface: incomplete display DT node; service not published\n");
 +		return failStart(provider);
 +	}
 +	/* All fallible display-state setup finishes before persistent workers
 +	 * start. A failed mode/allocation must leave neither orphan threads nor
 +	 * a registered display with incomplete properties. */
-+	if (kernel_thread_start(&MiniPongFramebuffer::presenterMain, this, &thread) != KERN_SUCCESS) {
-+		IOLog("MiniMiniPongFramebuffer: no thread to put frames on the panel with\n");
++	if (kernel_thread_start(&MiniPongFb::presenterMain, this, &thread) != KERN_SUCCESS) {
++		IOLog("MiniIOSurface: no thread to put frames on the panel with\n");
 +		return failStart(provider);
 +	}
 +	thread_set_thread_name(thread, "frames to the panel");
 +	thread_deallocate(thread);
 +	for (unsigned i = 0; i + 1 < fThreads; i++) {
-+		if (kernel_thread_start(&MiniPongFramebuffer::helperMain, this, &thread) != KERN_SUCCESS) {
++		if (kernel_thread_start(&MiniPongFb::helperMain, this, &thread) != KERN_SUCCESS) {
 +			fThreads = i + 1;
 +			break;
 +		}
@@ -8274,7 +8274,7 @@ index 0000000..b1d6524
 +}
 +
 +MiniIOSurface *
-+MiniPongFramebuffer::defaultSurface(void)
++MiniPongFb::defaultSurface(void)
 +{
 +	IOLockLock(fLock);
 +	if (fDefaultSurface == NULL) {
@@ -8321,7 +8321,7 @@ index 0000000..b1d6524
 +};
 +
 +void
-+MiniPongFramebuffer::drawRows(const RowJob * job, int32_t y0, int32_t y1, uint32_t * blendRow)
++MiniPongFb::drawRows(const RowJob * job, int32_t y0, int32_t y1, uint32_t * blendRow)
 +{
 +	const uint8_t * pixels = job->pixels;
 +	uint32_t stride = job->stride;
@@ -8402,9 +8402,9 @@ index 0000000..b1d6524
 +
 +/* A helper of the scaling (fb_threads): waits for rows to do, does them, says so. */
 +void
-+MiniPongFramebuffer::helperMain(void * self, wait_result_t result __unused)
++MiniPongFb::helperMain(void * self, wait_result_t result __unused)
 +{
-+	MiniPongFramebuffer * fb = (MiniPongFramebuffer *) self;
++	MiniPongFb * fb = (MiniPongFb *) self;
 +	unsigned index;
 +	uint64_t done = 0;
 +
@@ -8446,10 +8446,10 @@ index 0000000..b1d6524
 + * after the console has stopped, before any UI pixels are written. The normal
 + * console path still records ramoops before checking disableConsoleOutput. */
 +void
-+MiniPongFramebuffer::beginGraphics(void)
++MiniPongFb::beginGraphics(void)
 +{
 +	if (fGraphics) return;
-+	IOLog("MiniMiniPongFramebuffer: first visible frame; releasing boot console\n");
++	IOLog("MiniIOSurface: first visible frame; releasing boot console\n");
 +	PE_initialize_console(NULL, kPEGraphicsMode);
 +	PE_initialize_console(NULL, kPEReleaseScreen);
 +	for (uint32_t y = 0; y < fPanelHeight; y++) {
@@ -8465,7 +8465,7 @@ index 0000000..b1d6524
 + * step, bilinear (or nearest neighbour: fb_filter=0).
 + */
 +void
-+MiniPongFramebuffer::drawLayer(MiniIOSurface * s, const int32_t * src, const int32_t * dst)
++MiniPongFb::drawLayer(MiniIOSurface * s, const int32_t * src, const int32_t * dst)
 +{
 +	if (!canDrawLinearBGRA(s)) return;
 +	int32_t sx = src[0], sy = src[1], sw = src[2], sh = src[3];
@@ -8592,7 +8592,7 @@ index 0000000..b1d6524
 + * stayed under. With the lock held.
 + */
 +void
-+MiniPongFramebuffer::reportFrameTimes(void)
++MiniPongFb::reportFrameTimes(void)
 +{
 +	static const uint32_t limits[] = { 10, 18, 26, 35, FRAME_TIMES + 1 };
 +	uint32_t within[sizeof(limits) / sizeof(limits[0])] = { 0 }, total = 0, sum = 0, half = 0, most = 0;
@@ -8616,7 +8616,7 @@ index 0000000..b1d6524
 +		}
 +	}
 +	if (total != 0) {
-+		IOLog("MiniMiniPongFramebuffer: from one frame to the next: %u times under 10 ms, %u under 18, %u under 26, %u under 35, "
++		IOLog("MiniIOSurface: from one frame to the next: %u times under 10 ms, %u under 18, %u under 26, %u under 35, "
 +		    "%u longer (the longest %u ms); half under %u ms, 95 in 100 under %u ms; %u pauses\n", within[0], within[1],
 +		    within[2], within[3], within[4], fFrameLongest, half, most, fFramePauses);
 +	}
@@ -8626,7 +8626,7 @@ index 0000000..b1d6524
 +
 +/* SwapEnd: the swap is handed to the thread that puts frames on the panel, as soon as that has no other waiting. */
 +IOReturn
-+MiniPongFramebuffer::present(const uint8_t * swap)
++MiniPongFb::present(const uint8_t * swap)
 +{
 +	AbsoluteTime deadline;
 +
@@ -8669,7 +8669,7 @@ index 0000000..b1d6524
 + * the first SwapBegin. Zero means the queued work, not an invalid frame.
 + * High-bit flags are readiness polls (can_update expects Busy); they must
 + * never sleep for a future frame and stall the render server. */
-+IOReturn MiniPongFramebuffer::waitSwap(uint32_t id,uint32_t flags,uint64_t timeout)
++IOReturn MiniPongFb::waitSwap(uint32_t id,uint32_t flags,uint64_t timeout)
 +{
 +    uint64_t deadline;
 +    clock_interval_to_deadline((uint32_t)(timeout && timeout<1000?timeout:1000),kMillisecondScale,&deadline);
@@ -8689,13 +8689,13 @@ index 0000000..b1d6524
 +}
 +
 +void
-+MiniPongFramebuffer::presenterMain(void * self, wait_result_t result __unused)
++MiniPongFb::presenterMain(void * self, wait_result_t result __unused)
 +{
-+	((MiniPongFramebuffer *) self)->presenter();
++	((MiniPongFb *) self)->presenter();
 +}
 +
 +void
-+MiniPongFramebuffer::presenter(void)
++MiniPongFb::presenter(void)
 +{
 +	static uint8_t swap[SWAP_SIZE];         /* (one thread) */
 +	MiniIOSurface * surfaces[SWAP_LAYERS];
@@ -8726,7 +8726,7 @@ index 0000000..b1d6524
 +
 +/* A swap's surfaces onto the panel, once the GPU is done with them. */
 +IOReturn
-+MiniPongFramebuffer::show(const uint8_t * swap, MiniIOSurface ** surfaces)
++MiniPongFb::show(const uint8_t * swap, MiniIOSurface ** surfaces)
 +{
 +	uint32_t set = swapWord(swap, SWAP_LAYERS_SET);
 +	uint64_t began = mach_absolute_time(), nanos, ready, shown, drawn;
@@ -8747,7 +8747,7 @@ index 0000000..b1d6524
 +#if XNU_PONG_ADRENO_PLATFORM
 +            pongDisplayTrace(22,swapWord(swap,SWAP_ID),3,swapWord(swap,SWAP_SURFACE(layer)),SWAP_GPU_MS);
 +#endif
-+			IOLog("MiniMiniPongFramebuffer: swap %u: GPU surface %u incomplete after %u ms; retaining the last completed frame\n",
++			IOLog("MiniIOSurface: swap %u: GPU surface %u incomplete after %u ms; retaining the last completed frame\n",
 +			    swapWord(swap, SWAP_ID), swapWord(swap, SWAP_SURFACE(layer)), SWAP_GPU_MS);
 +		} else if(surfaces[layer]){readers.held[layer]=surfaces[layer];
 +#if XNU_PONG_ADRENO_PLATFORM
@@ -8797,7 +8797,7 @@ index 0000000..b1d6524
 +	fLastFrame = began;
 +	report = fSwapsShown < 8;
 +	if (report) {
-+		IOLog("MiniMiniPongFramebuffer: swap %u (#%u): surfaces %u %u %u %u, layers set 0x%x cleared 0x%x\n",
++		IOLog("MiniIOSurface: swap %u (#%u): surfaces %u %u %u %u, layers set 0x%x cleared 0x%x\n",
 +		    swapWord(swap, SWAP_ID), fSwapsShown, swapWord(swap, SWAP_SURFACE(0)), swapWord(swap, SWAP_SURFACE(1)),
 +		    swapWord(swap, SWAP_SURFACE(2)), swapWord(swap, SWAP_SURFACE(3)), set, swapWord(swap, SWAP_LAYERS_CLEARED));
 +	}
@@ -8862,7 +8862,7 @@ index 0000000..b1d6524
 +		memcpy(dst, swap + SWAP_DEST(layer), sizeof(dst));
 +		s = surfaces[layer];
 +		if (report) {
-+			IOLog("MiniMiniPongFramebuffer: swap %u layer %u: surface %u%s (%ux%u '%c%c%c%c') "
++			IOLog("MiniIOSurface: swap %u layer %u: surface %u%s (%ux%u '%c%c%c%c') "
 +			    "from %d,%d %dx%d to %d,%d %dx%d, layers set 0x%x\n", swapWord(swap, SWAP_ID), layer, sid,
 +			    s ? "" : " MISSING", s ? s->info.width : 0, s ? s->info.height : 0,
 +			    s ? (int) (s->info.pixelFormat >> 24 & 0xff) : '?', s ? (int) (s->info.pixelFormat >> 16 & 0xff) : '?',
@@ -8883,7 +8883,7 @@ index 0000000..b1d6524
 +		    micros(drawn));
 +	}
 +	if (layers != fLayersShown) {
-+		IOLog("MiniMiniPongFramebuffer: swap #%u: surfaces in layers 0x%x now (0x%x before): %u %u %u %u\n", fSwapsShown, layers,
++		IOLog("MiniIOSurface: swap #%u: surfaces in layers 0x%x now (0x%x before): %u %u %u %u\n", fSwapsShown, layers,
 +		    fLayersShown, swapWord(swap, SWAP_SURFACE(0)), swapWord(swap, SWAP_SURFACE(1)), swapWord(swap, SWAP_SURFACE(2)),
 +		    swapWord(swap, SWAP_SURFACE(3)));
 +		fLayersShown = layers;
@@ -8903,7 +8903,7 @@ index 0000000..b1d6524
 +		absolutetime_to_nanoseconds(fStatDrawing, &drawing);
 +		absolutetime_to_nanoseconds(fStatWaiting, &waiting);
 +		absolutetime_to_nanoseconds(fStatBeatWait, &beat);
-+		IOLog("MiniMiniPongFramebuffer: %u frames in %llu ms (%llu a second), %llu us each in the driver, after %llu us "
++		IOLog("MiniIOSurface: %u frames in %llu ms (%llu a second), %llu us each in the driver, after %llu us "
 +		    "waiting for the GPU and, %u of them, %llu us for the next refresh; %u swaps waited for the frame before, "
 +		    "%u gave up; %u swaps came a refresh late themselves\n", fStatFrames, nanos / NSEC_PER_MSEC,
 +		    fStatFrames * NSEC_PER_SEC / nanos, drawing / fStatFrames / NSEC_PER_USEC,
@@ -8918,7 +8918,7 @@ index 0000000..b1d6524
 +
 +			/* (CoreAnimation has made itself a new surface for every frame: see "the frames' surfaces" above) */
 +			MiniIOSurfaceCost(&made, &making, &freed, &freeing, &again);
-+			IOLog("MiniMiniPongFramebuffer: the frames came in surfaces %u, %u, %u, %u, %u and on, none twice; in that time "
++			IOLog("MiniIOSurface: the frames came in surfaces %u, %u, %u, %u, %u and on, none twice; in that time "
 +			    "%u surfaces of all kinds were made, in %llu us each (%u of them of memory kept from one before), and %u "
 +			    "freed, in %llu us each\n", fStatSurfaces[0], fStatSurfaces[1], fStatSurfaces[2], fStatSurfaces[3],
 +			    fStatSurfaces[4], made, making, again, freed, freeing);
@@ -8928,7 +8928,7 @@ index 0000000..b1d6524
 +		fStatWaiting = fStatBeatWait = 0;
 +		reportFrameTimes();
 +		if (fDiff) {
-+			IOLog("MiniMiniPongFramebuffer: %llu pixels of the panel changed a frame, all within %u,%u to %u,%u\n",
++			IOLog("MiniIOSurface: %llu pixels of the panel changed a frame, all within %u,%u to %u,%u\n",
 +			    fDiffPixels / fStatFrames, fDiffLeft, fDiffTop, fDiffRight, fDiffBottom);
 +			fDiffPixels = 0;
 +			fDiffLeft = fDiffTop = ~0u;
@@ -8944,12 +8944,12 @@ index 0000000..b1d6524
 +
 +/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 +
-+class MiniPongFramebufferUserClient : public IOUserClient
++class MiniPongFbUserClient : public IOUserClient
 +{
-+	OSDeclareDefaultStructors(MiniPongFramebufferUserClient);
++	OSDeclareDefaultStructors(MiniPongFbUserClient);
 +
 +	task_t                  fTask;
-+	MiniPongFramebuffer *   fOwner;
++	MiniPongFb *   fOwner;
 +	IOLock *                fLock;
 +	mach_port_t             fPorts[kFBNotifyTypes];
 +	mach_vm_address_t       fCallbacks[kFBNotifyTypes];
@@ -8974,10 +8974,10 @@ index 0000000..b1d6524
 +	    IOExternalMethodDispatch * dispatch, OSObject * target, void * reference) APPLE_KEXT_OVERRIDE;
 +};
 +
-+OSDefineMetaClassAndStructors(MiniPongFramebufferUserClient, IOUserClient);
++OSDefineMetaClassAndStructors(MiniPongFbUserClient, IOUserClient);
 +
 +bool
-+MiniPongFramebufferUserClient::initWithTask(task_t owningTask, void * securityID, UInt32 type, OSDictionary * properties)
++MiniPongFbUserClient::initWithTask(task_t owningTask, void * securityID, UInt32 type, OSDictionary * properties)
 +{
 +	if (!IOUserClient::initWithTask(owningTask, securityID, type, properties)) {
 +		return false;
@@ -8987,19 +8987,19 @@ index 0000000..b1d6524
 +}
 +
 +bool
-+MiniPongFramebufferUserClient::start(IOService * provider)
++MiniPongFbUserClient::start(IOService * provider)
 +{
-+	fOwner = OSDynamicCast(MiniPongFramebuffer, provider);
++	fOwner = OSDynamicCast(MiniPongFb, provider);
 +	if (fOwner == NULL || !IOUserClient::start(provider)) {
 +		return false;
 +	}
 +	fLock = IOLockAlloc();
-+	fVSyncCall = thread_call_allocate(&MiniPongFramebufferUserClient::vsyncFired, this);
++	fVSyncCall = thread_call_allocate(&MiniPongFbUserClient::vsyncFired, this);
 +	return fLock != NULL && fVSyncCall != NULL;
 +}
 +
 +IOReturn
-+MiniPongFramebufferUserClient::clientClose(void)
++MiniPongFbUserClient::clientClose(void)
 +{
 +	if (fLock != NULL) {
 +		IOLockLock(fLock);
@@ -9016,7 +9016,7 @@ index 0000000..b1d6524
 +}
 +
 +void
-+MiniPongFramebufferUserClient::free(void)
++MiniPongFbUserClient::free(void)
 +{
 +	/* free can follow a failed start/termination without clientClose. Stop
 +	 * self-rearming callbacks before cancel_wait, or they can outlive us. */
@@ -9044,11 +9044,11 @@ index 0000000..b1d6524
 +}
 +
 +IOReturn
-+MiniPongFramebufferUserClient::registerNotificationPort(mach_port_t port, UInt32 type, io_user_reference_t refCon)
++MiniPongFbUserClient::registerNotificationPort(mach_port_t port, UInt32 type, io_user_reference_t refCon)
 +{
 +	mach_port_t old;
 +
-+	IOLog("MiniMiniPongFramebuffer: notification port for type %u\n", (unsigned) type);
++	IOLog("MiniIOSurface: notification port for type %u\n", (unsigned) type);
 +	if (type >= kFBNotifyTypes) {
 +		return kIOReturnBadArgument;
 +	}
@@ -9074,14 +9074,14 @@ index 0000000..b1d6524
 +}
 +
 +void
-+MiniPongFramebufferUserClient::vsyncFired(thread_call_param_t self, thread_call_param_t unused)
++MiniPongFbUserClient::vsyncFired(thread_call_param_t self, thread_call_param_t unused)
 +{
-+	((MiniPongFramebufferUserClient *) self)->vsync();
++	((MiniPongFbUserClient *) self)->vsync();
 +}
 +
 +/* With the lock held. */
 +void
-+MiniPongFramebufferUserClient::armVSync(void)
++MiniPongFbUserClient::armVSync(void)
 +{
 +	uint64_t period, now = mach_absolute_time();
 +
@@ -9099,7 +9099,7 @@ index 0000000..b1d6524
 + * the time of this refresh, the same again (the time it was presented), and a counter.
 + */
 +void
-+MiniPongFramebufferUserClient::vsync(void)
++MiniPongFbUserClient::vsync(void)
 +{
 +	OSAsyncReference64 ref = { 0 };
 +	io_user_reference_t args[6];
@@ -9136,13 +9136,13 @@ index 0000000..b1d6524
 +		IOReturn result = sendAsyncResult64WithOptions(ref, kIOReturnSuccess, args, 6, kIOUserNotifyOptionCanDrop);
 +		ipc_port_release_send(port);
 +		if (count <= 2) {
-+			IOLog("MiniMiniPongFramebuffer: refresh notification %llu result=%x\n", count, result);
++			IOLog("MiniIOSurface: refresh notification %llu result=%x\n", count, result);
 +		}
 +	}
 +}
 +
 +IOReturn
-+MiniPongFramebufferUserClient::externalMethod(uint32_t selector, IOExternalMethodArguments * args,
++MiniPongFbUserClient::externalMethod(uint32_t selector, IOExternalMethodArguments * args,
 +    IOExternalMethodDispatch * dispatch, OSObject * target, void * reference)
 +{
 +	const uint64_t * in = args->scalarInput;
@@ -9154,7 +9154,7 @@ index 0000000..b1d6524
 +
 +		gFBCalls[selector]++;
 +		proc_selfname(procname, sizeof(procname));
-+		IOLog("MiniMiniPongFramebuffer: %s[%d] selector %u (scalars %u in [0x%llx 0x%llx 0x%llx 0x%llx], %u out; "
++		IOLog("MiniIOSurface: %s[%d] selector %u (scalars %u in [0x%llx 0x%llx 0x%llx 0x%llx], %u out; "
 +		    "structure %u in, %u out)\n", procname, proc_selfpid(), selector, args->scalarInputCount,
 +		    args->scalarInputCount > 0 ? in[0] : 0, args->scalarInputCount > 1 ? in[1] : 0,
 +		    args->scalarInputCount > 2 ? in[2] : 0, args->scalarInputCount > 3 ? in[3] : 0, args->scalarOutputCount,
@@ -9208,7 +9208,7 @@ index 0000000..b1d6524
 +	case kFBMethodGetDisplayArea:
 +		/* 22H374 expects an eight-byte CGFloat, not width/height integers.
 +		 * No physical-area ABI is advertised by the boot framebuffer. Let
-+		 * MiniPongFramebuffer use its fallback instead of returning zero. */
++		 * MiniPongFb use its fallback instead of returning zero. */
 +		return kIOReturnUnsupported;
 +
 +	case kFBMethodGetLayerDefaultSurface:           /* in: size wanted (or 0, 0); out: a send right for the surface */
@@ -9233,7 +9233,7 @@ index 0000000..b1d6524
 +
 +	case kFBMethodSwapEnd:
 +		if (args->structureInput == NULL || args->structureInputSize < SWAP_SIZE) {
-+			IOLog("MiniMiniPongFramebuffer: swap request of %u bytes, expected %u\n", args->structureInputSize, SWAP_SIZE);
++			IOLog("MiniIOSurface: swap request of %u bytes, expected %u\n", args->structureInputSize, SWAP_SIZE);
 +			return kIOReturnBadArgument;
 +		}
 +		return fOwner->present((const uint8_t *) args->structureInput);
@@ -9305,7 +9305,7 @@ index 0000000..b1d6524
 +
 +	if (selector < 128 && !(gFBLogged[selector / 64] & (1ULL << (selector % 64)))) {
 +		gFBLogged[selector / 64] |= 1ULL << (selector % 64);
-+		IOLog("MiniMiniPongFramebuffer: selector %u not implemented (scalars %u in [0x%llx 0x%llx 0x%llx], %u out; "
++		IOLog("MiniIOSurface: selector %u not implemented (scalars %u in [0x%llx 0x%llx 0x%llx], %u out; "
 +		    "structure %u in, %u out)\n", selector, args->scalarInputCount, args->scalarInputCount > 0 ? in[0] : 0,
 +		    args->scalarInputCount > 1 ? in[1] : 0, args->scalarInputCount > 2 ? in[2] : 0, args->scalarOutputCount,
 +		    args->structureInputSize, args->structureOutputSize);
@@ -9319,7 +9319,7 @@ index 0000000..b1d6524
 +/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 +
 +/*
-+ * MiniPongFramebuffer.framework counts the displays it should wait for by looking for
++ * MiniPongFb.framework counts the displays it should wait for by looking for
 + * children of /arm-io in the device tree whose device_type is "display-subsystem".
 + */
 +static IORegistryEntry *
@@ -9332,7 +9332,7 @@ index 0000000..b1d6524
 +	OSData * data = NULL;
 +
 +	if (armio == NULL) {
-+		IOLog("MiniMiniPongFramebuffer: no /arm-io in the device tree\n");
++		IOLog("MiniIOSurface: no /arm-io in the device tree\n");
 +		return NULL;
 +	}
 +	node = OSTypeAlloc(IORegistryEntry);
@@ -9368,7 +9368,7 @@ index 0000000..b1d6524
 + * the top left corner of the panel as they are and cut to its size.
 + */
 +extern "C" void
-+MiniMiniPongFramebufferShow(const uint8_t * pixels, uint32_t width, uint32_t height, uint32_t rowBytes)
++MiniPongFbShow(const uint8_t * pixels, uint32_t width, uint32_t height, uint32_t rowBytes)
 +{
 +	uint32_t columns = width < vinfo.v_width ? width : (uint32_t) vinfo.v_width;
 +	uint32_t rows = height < vinfo.v_height ? height : (uint32_t) vinfo.v_height;
@@ -9383,9 +9383,9 @@ index 0000000..b1d6524
 +}
 +
 +void
-+MiniMiniPongFramebufferStart(IOService * provider)
++MiniIOMobileFramebufferStart(IOService * provider)
 +{
-+	MiniPongFramebuffer * fb = OSTypeAlloc(MiniPongFramebuffer);
++	MiniPongFb * fb = OSTypeAlloc(MiniPongFb);
 +
 +	if (fb == NULL || !fb->init() || !fb->attach(provider)) {
 +		OSSafeReleaseNULL(fb);
@@ -9405,7 +9405,7 @@ index 0000000..b1d6524
 +#endif /* Pong development software framebuffer */
 diff --git a/iokit/Kernel/MiniIOSurface.cpp b/iokit/Kernel/MiniIOSurface.cpp
 new file mode 100644
-index 0000000..9f61ebb
+index 0000000..890f997
 --- /dev/null
 +++ b/iokit/Kernel/MiniIOSurface.cpp
 @@ -0,0 +1,2323 @@
@@ -9488,7 +9488,7 @@ index 0000000..9f61ebb
 +static_assert(offsetof(minisurf_plane18, compression) == 0x6c, "22H374 compression flag");
 +static_assert(sizeof(minisurf_result18) + MINISURF_MAX_PLANES * sizeof(minisurf_plane18) == MINISURF_RESULT_MAX, "22H374 max reply");
 +
-+/* IOConnectCallMethod selectors used by 22H374 MiniPongSurfaceUserClient. */
++/* IOConnectCallMethod selectors used by 22H374 MiniPongSurfUserClient. */
 +enum {
 +	kSurfaceMethodCreate            = 0,
 +	kSurfaceMethodLookup            = 4,
@@ -10374,28 +10374,28 @@ index 0000000..9f61ebb
 +
 +/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 +
-+class MiniPongSurfaceRoot : public IOService
++class MiniPongSurfRoot : public IOService
 +{
-+	OSDeclareDefaultStructors(MiniPongSurfaceRoot);
++	OSDeclareDefaultStructors(MiniPongSurfRoot);
 +
 +public:
 +	virtual bool start(IOService * provider) APPLE_KEXT_OVERRIDE;
 +};
 +
-+OSDefineMetaClassAndStructors(MiniPongSurfaceRoot, IOService);
++OSDefineMetaClassAndStructors(MiniPongSurfRoot, IOService);
 +
 +bool
-+MiniPongSurfaceRoot::start(IOService * provider)
++MiniPongSurfRoot::start(IOService * provider)
 +{
 +	if (!IOService::start(provider)) {
 +		return false;
 +	}
-+	if (!setProperty(kIOUserClientClassKey, "MiniPongSurfaceUserClient")) {
++	if (!setProperty(kIOUserClientClassKey, "MiniPongSurfUserClient")) {
 +		IOLog("MiniIOSurface: no memory for the user-client property; root not published\n");
 +		IOService::stop(provider);
 +		return false;
 +	}
-+	setName("MiniPongSurfaceRoot");
++	setName("MiniPongSurfRoot");
 +	registerService();
 +	return true;
 +}
@@ -10403,7 +10403,7 @@ index 0000000..9f61ebb
 +bool
 +MiniIOSurfaceStart(IOService * provider)
 +{
-+	MiniPongSurfaceRoot * root = NULL;
++	MiniPongSurfRoot * root = NULL;
 +
 +	gSurfaceLock = IOLockAlloc();
 +	gSurfaceKeptLock = IOLockAlloc();
@@ -10419,7 +10419,7 @@ index 0000000..9f61ebb
 +		IOLog("MiniIOSurface: cannot allocate the surface cleanup call\n");
 +		goto failed;
 +	}
-+	root = OSTypeAlloc(MiniPongSurfaceRoot);
++	root = OSTypeAlloc(MiniPongSurfRoot);
 +	if (root == NULL || !root->init() || !root->attach(provider)) {
 +		IOLog("MiniIOSurface: cannot create the root service\n");
 +		goto failed;
@@ -10459,9 +10459,9 @@ index 0000000..9f61ebb
 +	bool            detached;               /* the client let go of it and will release shortly */
 +};
 +
-+class MiniPongSurfaceUserClient : public IOUserClient
++class MiniPongSurfUserClient : public IOUserClient
 +{
-+	OSDeclareDefaultStructors(MiniPongSurfaceUserClient);
++	OSDeclareDefaultStructors(MiniPongSurfUserClient);
 +
 +	task_t                          fTask;
 +	struct { MiniIOSurface *surface; uint32_t writers; } fGpuHolds[256];
@@ -10512,10 +10512,10 @@ index 0000000..9f61ebb
 +	static mach_port_name_t makeSendRight(task_t task, MiniIOSurface * surface);
 +};
 +
-+OSDefineMetaClassAndStructors(MiniPongSurfaceUserClient, IOUserClient);
++OSDefineMetaClassAndStructors(MiniPongSurfUserClient, IOUserClient);
 +
 +bool
-+MiniPongSurfaceUserClient::initWithTask(task_t owningTask, void * securityID, UInt32 type, OSDictionary * properties)
++MiniPongSurfUserClient::initWithTask(task_t owningTask, void * securityID, UInt32 type, OSDictionary * properties)
 +{
 +	if (!IOUserClient::initWithTask(owningTask, securityID, type, properties)) {
 +		return false;
@@ -10525,20 +10525,20 @@ index 0000000..9f61ebb
 +}
 +
 +bool
-+MiniPongSurfaceUserClient::start(IOService * provider)
++MiniPongSurfUserClient::start(IOService * provider)
 +{
 +	if (!IOUserClient::start(provider)) {
 +		return false;
 +	}
 +	bzero(fTraps, sizeof(fTraps));
-+	fTraps[kSurfaceTrapIncrementUseCount].func = (IOTrap) & MiniPongSurfaceUserClient::trapIncrementUseCount;
-+	fTraps[kSurfaceTrapDecrementUseCount].func = (IOTrap) & MiniPongSurfaceUserClient::trapDecrementUseCount;
-+	fTraps[kSurfaceTrapLock].func = (IOTrap) & MiniPongSurfaceUserClient::trapLock;
-+	fTraps[kSurfaceTrapUnlock].func = (IOTrap) & MiniPongSurfaceUserClient::trapUnlock;
-+	fTraps[kSurfaceTrapDetach].func = (IOTrap) & MiniPongSurfaceUserClient::trapDetach;
-+	fTraps[kSurfaceTrapRelease].func = (IOTrap) & MiniPongSurfaceUserClient::trapRelease;
-+	fTraps[kSurfaceTrapRemoveCoreVideoBridgedValues].func = (IOTrap) & MiniPongSurfaceUserClient::trapRemoveCoreVideoBridgedValues;
-+	fTraps[kSurfaceTrapRemoveBulkAttachments].func = (IOTrap) & MiniPongSurfaceUserClient::trapRemoveBulkAttachments;
++	fTraps[kSurfaceTrapIncrementUseCount].func = (IOTrap) & MiniPongSurfUserClient::trapIncrementUseCount;
++	fTraps[kSurfaceTrapDecrementUseCount].func = (IOTrap) & MiniPongSurfUserClient::trapDecrementUseCount;
++	fTraps[kSurfaceTrapLock].func = (IOTrap) & MiniPongSurfUserClient::trapLock;
++	fTraps[kSurfaceTrapUnlock].func = (IOTrap) & MiniPongSurfUserClient::trapUnlock;
++	fTraps[kSurfaceTrapDetach].func = (IOTrap) & MiniPongSurfUserClient::trapDetach;
++	fTraps[kSurfaceTrapRelease].func = (IOTrap) & MiniPongSurfUserClient::trapRelease;
++	fTraps[kSurfaceTrapRemoveCoreVideoBridgedValues].func = (IOTrap) & MiniPongSurfUserClient::trapRemoveCoreVideoBridgedValues;
++	fTraps[kSurfaceTrapRemoveBulkAttachments].func = (IOTrap) & MiniPongSurfUserClient::trapRemoveBulkAttachments;
 +	for (unsigned i = 0; i < kSurfaceTrapCount; i++) {
 +		fTraps[i].object = this;
 +	}
@@ -10546,7 +10546,7 @@ index 0000000..9f61ebb
 +}
 +
 +IOReturn
-+MiniPongSurfaceUserClient::clientClose(void)
++MiniPongSurfUserClient::clientClose(void)
 +{
 +	IOLockLock(gSurfaceLock);
 +	abandonGpuHolds();
@@ -10561,7 +10561,7 @@ index 0000000..9f61ebb
 +}
 +
 +void
-+MiniPongSurfaceUserClient::free(void)
++MiniPongSurfUserClient::free(void)
 +{
 +	if(gSurfaceLock) {IOLockLock(gSurfaceLock);abandonGpuHolds();IOLockUnlock(gSurfaceLock);}
 +	if (fRefs != NULL) {
@@ -10581,7 +10581,7 @@ index 0000000..9f61ebb
 +
 +/* All three with the lock held. */
 +struct minisurf_client_ref *
-+MiniPongSurfaceUserClient::findRef(uint32_t sid, bool detached)
++MiniPongSurfUserClient::findRef(uint32_t sid, bool detached)
 +{
 +	for (uint32_t i = 0; i < fRefCount; i++) {
 +		if (fRefs[i].surface->sid == sid && fRefs[i].detached == detached) {
@@ -10592,7 +10592,7 @@ index 0000000..9f61ebb
 +}
 +
 +struct minisurf_client_ref *
-+MiniPongSurfaceUserClient::addRef(MiniIOSurface * surface)
++MiniPongSurfUserClient::addRef(MiniIOSurface * surface)
 +{
 +	struct minisurf_client_ref * ref;
 +	IOMemoryMap * map, *pixelMap = NULL;
@@ -10644,7 +10644,7 @@ index 0000000..9f61ebb
 +}
 +
 +void
-+MiniPongSurfaceUserClient::dropRef(struct minisurf_client_ref * ref)
++MiniPongSurfUserClient::dropRef(struct minisurf_client_ref * ref)
 +{
 +	MiniIOSurface * s = ref->surface;
 +
@@ -10668,7 +10668,7 @@ index 0000000..9f61ebb
 +
 +/* Describe the surface to the client. known: it has the surface already, do not build a second view. */
 +IOReturn
-+MiniPongSurfaceUserClient::returnSurface(struct minisurf_client_ref * ref, bool known, IOExternalMethodArguments * args)
++MiniPongSurfUserClient::returnSurface(struct minisurf_client_ref * ref, bool known, IOExternalMethodArguments * args)
 +{
 +	MiniIOSurface * s = ref->surface;
 +	uint32_t size = resultSize(s);
@@ -10729,7 +10729,7 @@ index 0000000..9f61ebb
 +}
 +
 +IOReturn
-+MiniPongSurfaceUserClient::methodInit(IOExternalMethodArguments * args)
++MiniPongSurfUserClient::methodInit(IOExternalMethodArguments * args)
 +{
 +	struct {
 +		uint32_t allocAlignMask;
@@ -10771,7 +10771,7 @@ index 0000000..9f61ebb
 +}
 +
 +IOReturn
-+MiniPongSurfaceUserClient::methodCreate(IOExternalMethodArguments * args)
++MiniPongSurfUserClient::methodCreate(IOExternalMethodArguments * args)
 +{
 +	IOReturn ret;
 +	IOMemoryMap * inMap = NULL;
@@ -10875,7 +10875,7 @@ index 0000000..9f61ebb
 + * same validated, pinned client-memory surface as IOSurfaceCreate(Address),
 + * with its actual pixels shared across tasks; no GPU binding is involved. */
 +IOReturn
-+MiniPongSurfaceUserClient::methodWrapClientImage(IOExternalMethodArguments *args)
++MiniPongSurfUserClient::methodWrapClientImage(IOExternalMethodArguments *args)
 +{
 +	struct {
 +		uint64_t address;
@@ -10920,7 +10920,7 @@ index 0000000..9f61ebb
 +}
 +
 +IOReturn
-+MiniPongSurfaceUserClient::methodLookup(IOExternalMethodArguments * args)
++MiniPongSurfUserClient::methodLookup(IOExternalMethodArguments * args)
 +{
 +	IOReturn ret = kIOReturnNotFound;
 +	uint32_t sid;
@@ -10951,7 +10951,7 @@ index 0000000..9f61ebb
 +}
 +
 +IOReturn
-+MiniPongSurfaceUserClient::methodLookupFromPort(IOExternalMethodArguments * args)
++MiniPongSurfUserClient::methodLookupFromPort(IOExternalMethodArguments * args)
 +{
 +	IOReturn ret;
 +	OSObject * obj = NULL;
@@ -11014,7 +11014,7 @@ index 0000000..9f61ebb
 +}
 +
 +mach_port_name_t
-+MiniPongSurfaceUserClient::makeSendRight(task_t task, MiniIOSurface * s)
++MiniPongSurfUserClient::makeSendRight(task_t task, MiniIOSurface * s)
 +{
 +	IOSurfaceSendRight * right;
 +	mach_port_name_t name = 0;
@@ -11036,11 +11036,11 @@ index 0000000..9f61ebb
 +mach_port_name_t
 +MiniIOSurfaceMakeSendRight(task_t task, MiniIOSurface * surface)
 +{
-+	return MiniPongSurfaceUserClient::makeSendRight(task, surface);
++	return MiniPongSurfUserClient::makeSendRight(task, surface);
 +}
 +
 +IOReturn
-+MiniPongSurfaceUserClient::methodCreatePort(IOExternalMethodArguments * args)
++MiniPongSurfUserClient::methodCreatePort(IOExternalMethodArguments * args)
 +{
 +	MiniIOSurface * s;
 +	mach_port_name_t name;
@@ -11078,7 +11078,7 @@ index 0000000..9f61ebb
 +}
 +
 +IOReturn
-+MiniPongSurfaceUserClient::methodSetValue(IOExternalMethodArguments * args, const uint8_t * in, size_t inSize)
++MiniPongSurfUserClient::methodSetValue(IOExternalMethodArguments * args, const uint8_t * in, size_t inSize)
 +{
 +	uint32_t sid, seed = 0;
 +	OSObject * obj;
@@ -11127,7 +11127,7 @@ index 0000000..9f61ebb
 +}
 +
 +IOReturn
-+MiniPongSurfaceUserClient::methodRemoveValue(IOExternalMethodArguments * args, const uint8_t * in, size_t inSize)
++MiniPongSurfUserClient::methodRemoveValue(IOExternalMethodArguments * args, const uint8_t * in, size_t inSize)
 +{
 +	uint32_t sid, seed = 0;
 +	struct minisurf_client_ref * ref;
@@ -11161,7 +11161,7 @@ index 0000000..9f61ebb
 +
 +/* 22H374 reply: reserved word, seed, reserved word, then the serialized value. */
 +IOReturn
-+MiniPongSurfaceUserClient::methodCopyValue(IOExternalMethodArguments * args, const uint8_t * in, size_t inSize)
++MiniPongSurfUserClient::methodCopyValue(IOExternalMethodArguments * args, const uint8_t * in, size_t inSize)
 +{
 +	uint32_t sid, header[3] = { 0, 0, 0 };
 +	struct minisurf_client_ref * ref;
@@ -11233,7 +11233,7 @@ index 0000000..9f61ebb
 + * The request: the structure, its size, a mask of the fields that changed, the surface number.
 + */
 +IOReturn
-+MiniPongSurfaceUserClient::methodSetBulkAttachments(const uint8_t * in, size_t inSize)
++MiniPongSurfUserClient::methodSetBulkAttachments(const uint8_t * in, size_t inSize)
 +{
 +	uint64_t size, mask;
 +	uint32_t sid;
@@ -11275,7 +11275,7 @@ index 0000000..9f61ebb
 +}
 +
 +IOReturn
-+MiniPongSurfaceUserClient::methodSetCoreVideoBridgedKeys(const uint8_t * in, size_t inSize)
++MiniPongSurfUserClient::methodSetCoreVideoBridgedKeys(const uint8_t * in, size_t inSize)
 +{
 +	if (inSize < MINISURF_VALUE_HEADER + 4) return kIOReturnBadArgument;
 +	OSObject * object = unserialize(in + MINISURF_VALUE_HEADER, inSize - MINISURF_VALUE_HEADER);
@@ -11302,7 +11302,7 @@ index 0000000..9f61ebb
 + * authorizes the handoff. No numeric surface ID is treated as ownership.
 + * Each connection retains its pending surfaces; a dead producer poisons its
 + * incomplete frame rather than inventing GPU completion. */
-+void MiniPongSurfaceUserClient::abandonGpuHolds(void)
++void MiniPongSurfUserClient::abandonGpuHolds(void)
 +{
 +    for(auto &hold:fGpuHolds)if(hold.surface) {
 +        auto *surface=hold.surface;
@@ -11310,7 +11310,7 @@ index 0000000..9f61ebb
 +        hold={};IOLockWakeup(gSurfaceLock,surface,false);surfaceUnhold(surface);
 +    }
 +}
-+IOReturn MiniPongSurfaceUserClient::gpuHandoff(IOExternalMethodArguments *args)
++IOReturn MiniPongSurfUserClient::gpuHandoff(IOExternalMethodArguments *args)
 +{
 +    if(args->scalarInputCount!=3 || args->scalarInput[0]>UINT32_MAX || args->scalarOutputCount ||
 +       args->structureInputSize || args->structureOutputSize ||
@@ -11352,7 +11352,7 @@ index 0000000..9f61ebb
 +}
 +
 +IOReturn
-+MiniPongSurfaceUserClient::externalMethod(uint32_t selector, IOExternalMethodArguments * args,
++MiniPongSurfUserClient::externalMethod(uint32_t selector, IOExternalMethodArguments * args,
 +    IOExternalMethodDispatch * dispatch, OSObject * target, void * reference)
 +{
 +	const uint8_t * in = (const uint8_t *) args->structureInput;
@@ -11505,7 +11505,7 @@ index 0000000..9f61ebb
 +/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 +
 +IOExternalTrap *
-+MiniPongSurfaceUserClient::getTargetAndTrapForIndex(IOService ** targetP, UInt32 index)
++MiniPongSurfUserClient::getTargetAndTrapForIndex(IOService ** targetP, UInt32 index)
 +{
 +	if (index >= kSurfaceTrapCount || fTraps[index].func == NULL) {
 +		return NULL;
@@ -11515,7 +11515,7 @@ index 0000000..9f61ebb
 +}
 +
 +IOReturn
-+MiniPongSurfaceUserClient::useCountCommon(uint32_t sid, uint32_t category, int delta)
++MiniPongSurfUserClient::useCountCommon(uint32_t sid, uint32_t category, int delta)
 +{
 +	struct minisurf_client_ref * ref;
 +	IOReturn ret = kIOReturnNotFound;
@@ -11544,7 +11544,7 @@ index 0000000..9f61ebb
 +}
 +
 +IOReturn
-+MiniPongSurfaceUserClient::trapRemoveBulkAttachments(void * p1, void * p2, void *, void *, void *, void *)
++MiniPongSurfUserClient::trapRemoveBulkAttachments(void * p1, void * p2, void *, void *, void *, void *)
 +{
 +	uint64_t mask = (uintptr_t) p2;
 +	if (mask & ~MINISURF_ATTACHMENT_MASK) return kIOReturnBadArgument;
@@ -11564,7 +11564,7 @@ index 0000000..9f61ebb
 +}
 +
 +IOReturn
-+MiniPongSurfaceUserClient::trapRemoveCoreVideoBridgedValues(void * p1, void * p2, void *, void *, void *, void *)
++MiniPongSurfUserClient::trapRemoveCoreVideoBridgedValues(void * p1, void * p2, void *, void *, void *, void *)
 +{
 +	IOReturn ret = kIOReturnNotFound;
 +	uint32_t seed = 0;
@@ -11593,13 +11593,13 @@ index 0000000..9f61ebb
 +}
 +
 +IOReturn
-+MiniPongSurfaceUserClient::trapIncrementUseCount(void * p1, void * p2, void * p3, void * p4, void * p5, void * p6)
++MiniPongSurfUserClient::trapIncrementUseCount(void * p1, void * p2, void * p3, void * p4, void * p5, void * p6)
 +{
 +	return useCountCommon((uint32_t) (uintptr_t) p1, (uint32_t) (uintptr_t) p2, 1);
 +}
 +
 +IOReturn
-+MiniPongSurfaceUserClient::trapDecrementUseCount(void * p1, void * p2, void * p3, void * p4, void * p5, void * p6)
++MiniPongSurfUserClient::trapDecrementUseCount(void * p1, void * p2, void * p3, void * p4, void * p5, void * p6)
 +{
 +	return useCountCommon((uint32_t) (uintptr_t) p1, (uint32_t) (uintptr_t) p2, -1);
 +}
@@ -11609,7 +11609,7 @@ index 0000000..9f61ebb
 + * What matters is the seed, which tells readers that the pixels may have changed.
 + */
 +IOReturn
-+MiniPongSurfaceUserClient::lockCommon(uint32_t sid, uint32_t options, user_addr_t seedOut)
++MiniPongSurfUserClient::lockCommon(uint32_t sid, uint32_t options, user_addr_t seedOut)
 +{
 +	struct minisurf_client_ref * ref;
 +	uint32_t seed = 0;
@@ -11637,13 +11637,13 @@ index 0000000..9f61ebb
 +}
 +
 +IOReturn
-+MiniPongSurfaceUserClient::trapLock(void * p1, void * p2, void * p3, void * p4, void * p5, void * p6)
++MiniPongSurfUserClient::trapLock(void * p1, void * p2, void * p3, void * p4, void * p5, void * p6)
 +{
 +	return lockCommon((uint32_t) (uintptr_t) p1, (uint32_t) (uintptr_t) p2, (user_addr_t) (uintptr_t) p3);
 +}
 +
 +IOReturn
-+MiniPongSurfaceUserClient::trapUnlock(void * p1, void * p2, void * p3, void * p4, void * p5, void * p6)
++MiniPongSurfUserClient::trapUnlock(void * p1, void * p2, void * p3, void * p4, void * p5, void * p6)
 +{
 +	return lockCommon((uint32_t) (uintptr_t) p1, (uint32_t) (uintptr_t) p2, (user_addr_t) (uintptr_t) p3);
 +}
@@ -11653,7 +11653,7 @@ index 0000000..9f61ebb
 + * "release" after it. A lookup of the same surface in between must make a fresh view.
 + */
 +IOReturn
-+MiniPongSurfaceUserClient::trapDetach(void * p1, void * p2, void * p3, void * p4, void * p5, void * p6)
++MiniPongSurfUserClient::trapDetach(void * p1, void * p2, void * p3, void * p4, void * p5, void * p6)
 +{
 +	struct minisurf_client_ref * ref;
 +
@@ -11667,7 +11667,7 @@ index 0000000..9f61ebb
 +}
 +
 +IOReturn
-+MiniPongSurfaceUserClient::trapRelease(void * p1, void * p2, void * p3, void * p4, void * p5, void * p6)
++MiniPongSurfUserClient::trapRelease(void * p1, void * p2, void * p3, void * p4, void * p5, void * p6)
 +{
 +	struct minisurf_client_ref * ref;
 +	uint32_t sid = (uint32_t) (uintptr_t) p1;
