@@ -13656,7 +13656,7 @@ index fc64830..dd93d91 100644
  
  #endif /* ARM_PARAMETERIZED_PMAP */
 diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
-index 756af52..4e34189 100644
+index 756af52..1da1691 100644
 --- a/osfmk/arm64/arm_vm_init.c
 +++ b/osfmk/arm64/arm_vm_init.c
 @@ -51,6 +51,28 @@
@@ -13881,7 +13881,25 @@ index 756af52..4e34189 100644
  	assert((temp_ptov_table[ptov_index - 1].va + temp_ptov_table[ptov_index - 1].len) <= physmap_end);
  
  	// Sort in descending order of segment length.  LUT traversal is linear, so largest (most likely used)
-@@ -1840,7 +2008,36 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1682,7 +1850,17 @@ arm_vm_prot_finalize(boot_args * args __unused)
+ 
+ 	/* tighten permissions on kext read only data and code */
+ 	arm_vm_page_granular_RNX(segPRELINKTEXTB, segSizePRELINKTEXT, ARM64_GRANULE_ALLOW_BLOCK);
++	/*
++	 * PONG (legacy arm_vm_init path, no SPTM/CTRR): kext __DATA_CONST stays writable.
++	 * iOS 27 kexts write their own __DATA_CONST,__const during start() (AMFI stores
++	 * its policy state at __const+0x1b84 from start, "Unexpected fault in kernel
++	 * static region" otherwise). On Apple hardware the SPTM path applies this
++	 * protection after kext loading; this port has no SPTM, so it is deferred
++	 * until the rest of the boot is stable.
++	 */
++#if !defined(PONG)
+ 	arm_vm_page_granular_RNX(segPLKDATACONSTB, segSizePLKDATACONST, ARM64_GRANULE_ALLOW_BLOCK);
++#endif
+ 
+ 	cpu_stack_alloc(&BootCpuData);
+ 	arm64_replace_bootstack(&BootCpuData);
+@@ -1840,7 +2018,36 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	 * in units of the hardware page size and should not need similar treatment.
  	 */
  	gPhysSize = mem_size = ((gPhysBase + args->memSize) & ~PAGE_MASK) - gPhysBase;
@@ -13918,7 +13936,7 @@ index 756af52..4e34189 100644
  
  	if ((memory_size != 0) && (mem_size > memory_size)) {
  		mem_size = memory_size;
-@@ -1887,7 +2084,7 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1887,7 +2094,7 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	physmap_end = physmap_base + real_phys_size;
  #else
  	static_memory_end = physmap_base + mem_size + (PTOV_TABLE_SIZE * ARM_TT_TWIG_SIZE); // worst possible case for block alignment
@@ -13927,7 +13945,7 @@ index 756af52..4e34189 100644
  #endif // ARM_LARGE_MEMORY
  #endif
  
-@@ -1940,6 +2137,26 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1940,6 +2147,26 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	 */
  	first_avail_phys = avail_start = args->topOfKernelData;
  
@@ -13954,7 +13972,7 @@ index 756af52..4e34189 100644
  #if defined(KERNEL_INTEGRITY_KTRR) || defined(KERNEL_INTEGRITY_CTRR) || defined(KERNEL_INTEGRITY_PV_CTRR)
  	arm_replace_identity_map();
  #endif
-@@ -1955,7 +2172,7 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1955,7 +2182,7 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	cpu_tte = (tt_entry_t *)alloc_ptpage(TRUE);
  	cpu_ttep = kvtophys((vm_offset_t)cpu_tte);
  	bzero(cpu_tte, ARM_PGBYTES);
@@ -13963,7 +13981,7 @@ index 756af52..4e34189 100644
  	assert(!(avail_end & PAGE_MASK));
  
  #if KASAN
-@@ -2161,12 +2378,21 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2161,12 +2388,21 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	kasan_init();
  #endif /* KASAN */
  
