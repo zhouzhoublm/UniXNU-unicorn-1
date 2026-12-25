@@ -6757,10 +6757,10 @@ index 942dc24..1eaedb4 100644
  }
  
 diff --git a/bsd/vm/vm_unix.c b/bsd/vm/vm_unix.c
-index 64d187a..31ee8c4 100644
+index 64d187a..9669871 100644
 --- a/bsd/vm/vm_unix.c
 +++ b/bsd/vm/vm_unix.c
-@@ -1384,6 +1384,128 @@ static void shared_region_map_and_slide_cleanup(
+@@ -1384,6 +1384,153 @@ static void shared_region_map_and_slide_cleanup(
  	struct _sr_file_mappings *sr_file_mappings,
  	struct vm_shared_region  *shared_region);
  
@@ -6848,40 +6848,65 @@ index 64d187a..31ee8c4 100644
 +	boolean_t authorized = FALSE;
 +	dev_t actual = NODEV;
 +
++	printf("PONG_SR: scm enter root=%p rootvnode=%p file=%p vt=%d st=%d auth=%d rr=%d ro=%d cur=%p sel=%d mnt=%d selected_dev=%d bound_root_dev=%d\n",
++	    process_root, rootvnode, file, file ? vnode_vtype(file) : -1,
++	    native_owner_cache_status, native_owner_cache_authorized,
++	    native_owner_cache_root_recheck, native_owner_cache_readonly,
++	    (void *)native_owner_cache_current_root,
++	    (int)native_owner_cache_selected_device, (int)native_owner_cache_mounted_device,
++	    (int)native_owner_cache_selected_device, (int)native_owner_cache_bound_root_device);
 +	if (process_root != rootvnode || !file || vnode_vtype(file) != VREG ||
 +	    native_owner_cache_status != 0 || !native_owner_cache_authorized ||
 +	    !native_owner_cache_root_recheck || !native_owner_cache_readonly ||
 +	    native_owner_cache_current_root != (uintptr_t)rootvnode ||
 +	    native_owner_cache_selected_device == NODEV ||
 +	    native_owner_cache_selected_device != native_owner_cache_mounted_device) {
++		printf("PONG_SR: scm FALSE-A\n");
 +		return FALSE;
 +	}
 +	mount_t root_mount = vnode_mount(process_root);
 +	mount_t cache_mount = vnode_mount(file);
 +	int rootful = 0;
 +	PE_parse_boot_argn("pong_rootful", &rootful, sizeof(rootful));
++	printf("PONG_SR: scm mounts root=%p cache=%p rootful=%d rootflags=%llx cacheflags=%llx rtype=%s ctype=%s\n",
++	    root_mount, cache_mount, rootful,
++	    (unsigned long long)(root_mount ? vfs_flags(root_mount) : 0),
++	    (unsigned long long)(cache_mount ? vfs_flags(cache_mount) : 0),
++	    root_mount ? vfs_statfs(root_mount)->f_fstypename : "?",
++	    cache_mount ? vfs_statfs(cache_mount)->f_fstypename : "?");
 +	if (!root_mount || !cache_mount || root_mount == cache_mount ||
 +	    (!(vfs_flags(root_mount) & MNT_RDONLY) && rootful != 1) ||
 +	    !(vfs_flags(cache_mount) & MNT_RDONLY) ||
 +	    strcmp(vfs_statfs(root_mount)->f_fstypename, "apfs") ||
-+	    strcmp(vfs_statfs(cache_mount)->f_fstypename, "apfs")) return FALSE;
++	    strcmp(vfs_statfs(cache_mount)->f_fstypename, "apfs")) {
++		printf("PONG_SR: scm FALSE-B\n");
++		return FALSE;
++	}
 +	/* Rootful may remount only the initially UUID-bound OS writable.
 +	 * SystemOS and its dyld cache stay read-only on their original device. */
 +	device_vnode = vfs_devvp(root_mount);
-+	if (!device_vnode) return FALSE;
++	if (!device_vnode) { printf("PONG_SR: scm FALSE-C\n"); return FALSE; }
 +	actual = vnode_specrdev(device_vnode);
 +	vnode_put(device_vnode);
-+	if (actual == NODEV || actual != native_owner_cache_bound_root_device) return FALSE;
++	printf("PONG_SR: scm rootdev=%d bound=%d\n", (int)actual, (int)native_owner_cache_bound_root_device);
++	if (actual == NODEV || actual != native_owner_cache_bound_root_device) { printf("PONG_SR: scm FALSE-D\n"); return FALSE; }
 +	device_vnode = vfs_devvp(cache_mount);
 +	if (device_vnode) {
 +		actual = vnode_specrdev(device_vnode);
 +		vnode_put(device_vnode);
 +	}
-+	if (actual != native_owner_cache_selected_device ||
-+	    vnode_lookup(directory, 0, &expected_parent, vfs_context_current())) return FALSE;
++	errno_t lookerr = vnode_lookup(directory, 0, &expected_parent, vfs_context_current());
++	printf("PONG_SR: scm cachedev=%d selected=%d lookerr=%d parent=%p\n",
++	    (int)actual, (int)native_owner_cache_selected_device, (int)lookerr, expected_parent);
++	if (actual != native_owner_cache_selected_device || lookerr) { printf("PONG_SR: scm FALSE-E\n"); return FALSE; }
++	printf("PONG_SR: scm parent type=%d mount=%p cachemount=%p same=%d vparent=%p eq=%d\n",
++	    (int)vnode_vtype(expected_parent), vnode_mount(expected_parent), cache_mount,
++	    vnode_mount(expected_parent) == cache_mount, vnode_parent(file),
++	    vnode_parent(file) == expected_parent);
 +	authorized = vnode_vtype(expected_parent) == VDIR &&
 +	    vnode_mount(expected_parent) == cache_mount && vnode_parent(file) == expected_parent;
 +	vnode_put(expected_parent);
++	printf("PONG_SR: scm result=%d\n", (int)authorized);
 +	return authorized;
 +}
 +#endif
@@ -6889,7 +6914,7 @@ index 64d187a..31ee8c4 100644
  /*
   * Setup part of _shared_region_map_and_slide().
   * It had to be broken out of _shared_region_map_and_slide() to
-@@ -1716,15 +1838,34 @@ after_root_check:
+@@ -1716,15 +1863,35 @@ after_root_check:
  		 * is either on the root volume or in the preboot cryptex volume.
  		 */
  		assert(rdir_vp != NULL);
@@ -6908,6 +6933,7 @@ index 64d187a..31ee8c4 100644
  #define PREBOOT_CRYPTEX_PATH "/System/Volumes/Preboot/Cryptexes"
 +#elif defined(PONG) && defined(XNU_OWNER_CACHE_MOUNT) && XNU_OWNER_CACHE_MOUNT
 +			pong_owner_cache = pong_owner_shared_cache_mount(rdir_vp, srfmp->vp);
++			printf("PONG_SR: pong_owner_cache=%d for vp=%p\n", (int)pong_owner_cache, srfmp->vp);
 +#define PREBOOT_CRYPTEX_PATH "/private/preboot/Cryptexes"
  #else
  #define PREBOOT_CRYPTEX_PATH "/private/preboot/Cryptexes"
@@ -6925,7 +6951,7 @@ index 64d187a..31ee8c4 100644
  				SHARED_REGION_TRACE_ERROR(
  					("shared_region: %p [%d(%s)] map(%p:'%s'): "
  					"not on process' root volume nor preboot volume\n",
-@@ -1743,7 +1884,11 @@ after_root_check:
+@@ -1743,7 +1910,11 @@ after_root_check:
  		}
  #endif /* CONFIG_CSR */
  
@@ -6938,7 +6964,7 @@ index 64d187a..31ee8c4 100644
  			char **expected_scdir_path = is_driverkit ? driverkit_scdir_path : scdir_path;
  			struct vnode *scdir_vp = NULL;
  			for (expected_scdir_path = is_driverkit ? driverkit_scdir_path : scdir_path;
-@@ -2483,8 +2628,9 @@ map_with_linking_np(
+@@ -2483,8 +2654,9 @@ map_with_linking_np(
  	}
  
  	/* some older devs have s/w page size > h/w page size, no need to support them */
