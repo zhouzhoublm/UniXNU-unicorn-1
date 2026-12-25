@@ -154,10 +154,10 @@ index 0906700..9d96541 100644
  
 diff --git a/bsd/dev/k60_usblog.c b/bsd/dev/k60_usblog.c
 new file mode 100644
-index 0000000..d884a27
+index 0000000..84612f9
 --- /dev/null
 +++ b/bsd/dev/k60_usblog.c
-@@ -0,0 +1,1731 @@
+@@ -0,0 +1,1763 @@
 +/*
 + * K60 (mondrian, SM8475): USB kernel log channel, full CDC-ACM console
 + * (boot-arg k60_usblog=2). The DWC3 device controller exposes a standard
@@ -1636,6 +1636,37 @@ index 0000000..d884a27
 +static volatile int us;
 +static void ud_hb(void *a __unused, wait_result_t w __unused){int c;for(;;){uint64_t d;printf("K60 USBLOG: st=%d ev=%u cfg=%d dtr=%d fl=%d\n",us,ud.events,ud.configured,ud.dtr,ud.failed);clock_interval_to_deadline(2000,NSEC_PER_MSEC,&d);(void)assert_wait_deadline(&c,THREAD_UNINT,d);thread_block(THREAD_CONTINUE_NULL);}}
 +
++/*
++ * Panic-time log drain. panic() stops the other threads (cpus=1), so the
++ * worker can never send the panic text that the console mirror already holds.
++ * pong_panic_reset_hook() runs at the very end of panic(), after the whole
++ * banner/backtrace went consdebug_putc -> console_write_char -> ramoops
++ * mirror. Drain that tail synchronously here with the worker's own TX path,
++ * polling the DWC3 event ring for completion (no threads, no sleep).
++ */
++static void
++k60_usblog_panic_flush(void)
++{
++	unsigned idle = 0;
++	if (!ud.started || !ud.configured || !ud.dtr || ud.failed) {
++		return;
++	}
++	for (unsigned i = 0; i < 400000; i++) {
++		ud_events();
++		ud_console();
++		if (ud.tx_active) {
++			idle = 0;
++		} else {
++			idle++;
++		}
++		if (idle >= 3000) {
++			break;
++		}
++		delay(20);
++	}
++}
++extern void (*pong_panic_reset_hook)(void);
++
 +static void
 +ud_worker(void *arg __unused, wait_result_t wr __unused)
 +{
@@ -1803,6 +1834,7 @@ index 0000000..d884a27
 +	printf("K60 USBLOG: running (DSTS 0x%08x after %d ms), DMA at 0x%llx\n", dwc_rd(DSTS), i, ud.dma_pa);
 +	ud.started = true;
 +	us = 4;
++	pong_panic_reset_hook = k60_usblog_panic_flush;
 +
 +	/*
 +	 * 0319: prime the PMIC SDAM restart reason to fastboot NOW, while the
