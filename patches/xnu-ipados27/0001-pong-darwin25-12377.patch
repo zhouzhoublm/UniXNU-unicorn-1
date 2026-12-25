@@ -154,10 +154,10 @@ index 0906700..9d96541 100644
  
 diff --git a/bsd/dev/k60_usblog.c b/bsd/dev/k60_usblog.c
 new file mode 100644
-index 0000000..6182762
+index 0000000..d884a27
 --- /dev/null
 +++ b/bsd/dev/k60_usblog.c
-@@ -0,0 +1,1721 @@
+@@ -0,0 +1,1731 @@
 +/*
 + * K60 (mondrian, SM8475): USB kernel log channel, full CDC-ACM console
 + * (boot-arg k60_usblog=2). The DWC3 device controller exposes a standard
@@ -227,6 +227,7 @@ index 0000000..6182762
 + * every later mapping uses native_pong_io_map().
 + */
 +extern vm_offset_t native_pong_io_map(uint64_t, uint64_t);
++extern bool pong_ufs_ready(void);   /* NativeUfs: apps-SMMU stream 0xe0 takeover complete */
 +#include <kern/startup.h>
 +static vm_offset_t usblog_map(vm_offset_t pa, vm_size_t size)
 +{
@@ -1655,14 +1656,23 @@ index 0000000..6182762
 +	}
 +	printf("K60 USBLOG: waiting for UFS SMMU before USB takeover\n");
 +	unsigned waited = 0;
++	/*
++	 * xnu-12377 PONG port: do not poll the apps SMMU registers here. Measured on
++	 * this board: every SMR read succeeds until the UFS stream 0xe0 appears, and
++	 * the very next SMR read (while NativeUfs is still writing S2CR/CB for its
++	 * own stream) takes a synchronous external abort (ESR 0x96000010, FAR = the
++	 * SMMU mapping), with either io_map() or IOMemoryDescriptor mappings. The
++	 * NativeUfs driver is linked into this kernel and exports its ready flag,
++	 * so wait on that instead of racing the SMMU register interface.
++	 */
 +	for (; waited < 180; waited++) {
-+		if (smmu_ufs_done(smmu)) {
++		if (pong_ufs_ready()) {
 +			break;
 +		}
 +		ud_sleep_ms(500);
 +	}
-+	if (!smmu_ufs_done(smmu)) {
-+		printf("K60 USBLOG: UFS SMMU not ready after 90 s; USB skipped, boot continues\n");
++	if (!pong_ufs_ready()) {
++		printf("K60 USBLOG: UFS transport not ready after 90 s; USB skipped, boot continues\n");
 +		ud_worker_exit();
 +	}
 +	printf("K60 USBLOG: UFS SMMU ready after %u ms\n", waited * 500);
