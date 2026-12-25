@@ -5113,10 +5113,39 @@ index c25ed3f..8653549 100644
  #include <sys/mount.h>
  #include <sys/sysproto.h>
 diff --git a/bsd/kern/kern_trustcache.c b/bsd/kern/kern_trustcache.c
-index 4b1e8a9..7f4e124 100644
+index 4b1e8a9..9e430ed 100644
 --- a/bsd/kern/kern_trustcache.c
 +++ b/bsd/kern/kern_trustcache.c
-@@ -736,8 +736,11 @@ xnu_query_trust_cache(
+@@ -556,9 +556,25 @@ decl_lck_rw_data(, trust_cache_rt_lock);
+ SECURITY_READ_ONLY_LATE(TrustCacheRuntime_t) trust_cache_rt_storage;
+ SECURITY_READ_ONLY_LATE(TrustCacheRuntime_t*) trust_cache_rt = &trust_cache_rt_storage;
+ 
+-/* Mutable part of the runtime */
+-TrustCacheMutableRuntime_t trust_cache_mut_rt_storage;
+-SECURITY_READ_ONLY_LATE(TrustCacheMutableRuntime_t*) trust_cache_mut_rt = &trust_cache_mut_rt_storage;
++/*
++ * Mutable part of the runtime.
++ *
++ * The kernel only allocates this runtime; the TrustCache implementation in
++ * AMFI owns its layout.  The newer AMFI in this kernel keeps two loadable
++ * lists in TrustCacheMutableRuntime_t, while the SDK header this tree is
++ * compiled against declares only one.  trustCacheInitializeRuntime() clears
++ * only the declared part, so without extra room the second list head would
++ * alias the adjacent trust_cache_rt_lock and the first AMFI query would
++ * treat the initialised lock word as a TrustCache_t pointer and fault
++ * (observed: pc 0xfffffff00921b360, ldar of mutableRT[1]).  Reserve zeroed
++ * room past the declared type: static storage is zero-initialised and the
++ * initialiser never writes it, so the extra list heads stay NULL.
++ */
++static struct {
++	TrustCacheMutableRuntime_t runtime;
++	uint64_t reserved[7];
++} trust_cache_mut_rt_reserved;
++SECURITY_READ_ONLY_LATE(TrustCacheMutableRuntime_t*) trust_cache_mut_rt = &trust_cache_mut_rt_reserved.runtime;
+ 
+ void
+ trust_cache_runtime_init(void)
+@@ -736,8 +752,11 @@ xnu_query_trust_cache(
  {
  	kern_return_t ret = KERN_NOT_FOUND;
  
@@ -5130,7 +5159,7 @@ index 4b1e8a9..7f4e124 100644
  		printf("unable to query trust cache: invalid query type: %u\n", query_type);
  		return KERN_INVALID_ARGUMENT;
  	}
-@@ -1114,6 +1117,31 @@ query_trust_cache_for_rem(
+@@ -1114,6 +1133,31 @@ query_trust_cache_for_rem(
  	return ret;
  }
  
