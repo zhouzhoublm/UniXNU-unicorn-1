@@ -1,36 +1,36 @@
 [submodule "drivers/ArmCpu"]
 	path = drivers/ArmCpu
-	url = https://github.com/Chengdong-Yu/pong-arm-cpu.git
+	url = https://github.com/zhouzhoublm/ios27-unicorn.git
 [submodule "drivers/ArmDTPlatform"]
 	path = drivers/ArmDTPlatform
-	url = https://github.com/Chengdong-Yu/pong-arm-dt-platform.git
+	url = https://github.com/zhouzhoublm/ios27-unicorn.git
 [submodule "drivers/AdrenoMetal"]
 	path = drivers/AdrenoMetal
-	url = https://github.com/Chengdong-Yu/pong-adreno-metal.git
+	url = https://github.com/zhouzhoublm/ios27-unicorn.git
 [submodule "drivers/NativeRamBlock"]
 	path = drivers/NativeRamBlock
-	url = https://github.com/Chengdong-Yu/pong-ram-block.git
+	url = https://github.com/zhouzhoublm/ios27-unicorn.git
 [submodule "drivers/DarwinBoot24"]
 	path = drivers/DarwinBoot24
-	url = https://github.com/Chengdong-Yu/pong-darwin-boot24.git
+	url = https://github.com/zhouzhoublm/ios27-unicorn.git
 [submodule "drivers/NativeUfs"]
 	path = drivers/NativeUfs
 	url = https://github.com/zhouzhoublm/pong-ufs.git
 [submodule "drivers/PongAdreno"]
 	path = drivers/PongAdreno
-	url = https://github.com/Chengdong-Yu/pong-adreno.git
+	url = https://github.com/zhouzhoublm/ios27-unicorn.git
 [submodule "drivers/PongBootCapture"]
 	path = drivers/PongBootCapture
-	url = https://github.com/Chengdong-Yu/pong-boot-capture.git
+	url = https://github.com/zhouzhoublm/ios27-unicorn.git
 [submodule "drivers/PongMetal"]
 	path = drivers/PongMetal
-	url = https://github.com/Chengdong-Yu/pong-metal.git
+	url = https://github.com/zhouzhoublm/ios27-unicorn.git
 [submodule "drivers/PongPower"]
 	path = drivers/PongPower
-	url = https://github.com/Chengdong-Yu/pong-power.git
+	url = https://github.com/zhouzhoublm/ios27-unicorn.git
 [submodule "drivers/PongUsb"]
 	path = drivers/PongUsb
-	url = https://github.com/Chengdong-Yu/pong-usb.git
+	url = https://github.com/zhouzhoublm/ios27-unicorn.git
 [submodule "drivers/PongWifi"]
 	path = drivers/PongWifi
-	url = https://github.com/Chengdong-Yu/pong-wifi.git
+	url = https://github.com/zhouzhoublm/ios27-unicorn.git
