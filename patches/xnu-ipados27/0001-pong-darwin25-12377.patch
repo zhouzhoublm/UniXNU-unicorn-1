@@ -17737,7 +17737,7 @@ index 8bebebb..ba917d0 100644
  
  	for (; node && level > 0; level--) {
 diff --git a/osfmk/vm/vm_shared_region.c b/osfmk/vm/vm_shared_region.c
-index 0b68829..e6d4790 100644
+index 0b68829..383430d 100644
 --- a/osfmk/vm/vm_shared_region.c
 +++ b/osfmk/vm/vm_shared_region.c
 @@ -787,11 +787,15 @@ vm_shared_region_create(
@@ -17756,6 +17756,28 @@ index 0b68829..e6d4790 100644
  #if __ARM_MIXED_PAGE_SIZE__
  			if (cputype == CPU_TYPE_ARM64 &&
  			    target_page_shift == FOURK_PAGE_SHIFT) {
+@@ -1844,6 +1848,10 @@ vm_shared_region_map_file_setup(
+ 					VM_INHERIT_DEFAULT);
+ 			}
+ 
++			printf("PONG_VM: map try i=%d addr=%llx size=%llx off=%llx maxprot=%x prot=%x target=%llx srbase=%llx anon=%d kr=%x\n",
++			    i, (long long)mappings[i].sms_address, (long long)mappings[i].sms_size,
++			    (long long)mappings[i].sms_file_offset, mappings[i].sms_max_prot, mappings[i].sms_init_prot,
++			    (long long)target_address, (long long)sr_base_address, map_port == MACH_PORT_NULL, kr);
+ 			if (kr == KERN_SUCCESS) {
+ 				/*
+ 				 * Record the first successful mapping(s) in the shared
+@@ -1878,6 +1886,10 @@ vm_shared_region_map_file_setup(
+ 					lowest_unnestable_addr = target_address;
+ 				}
+ 			} else {
++				printf("PONG_VM: map FAIL i=%d addr=%llx size=%llx off=%llx maxprot=%x prot=%x target=%llx srbase=%llx anon=%d kr=%x\n",
++				    i, (long long)mappings[i].sms_address, (long long)mappings[i].sms_size,
++				    (long long)mappings[i].sms_file_offset, mappings[i].sms_max_prot, mappings[i].sms_init_prot,
++				    (long long)target_address, (long long)sr_base_address, map_port == MACH_PORT_NULL, kr);
+ 				if (map_port == MACH_PORT_NULL) {
+ 					/*
+ 					 * Get rid of the VM object we just created
 diff --git a/pexpert/arm/pe_init.c b/pexpert/arm/pe_init.c
 index db1c4a0..f28384f 100644
 --- a/pexpert/arm/pe_init.c
