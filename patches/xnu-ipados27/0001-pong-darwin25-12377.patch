@@ -17525,6 +17525,19 @@ index 8d11b54..6b12ab1 100644
  #define _VM_KERNEL_STRIP_PTR(_va)       ({((_va) & 1ULL << 55) ? ((_va) | VM_KERNEL_STRIP_MASK) : ((_va) & VM_USER_STRIP_MASK);})
  #else /* XNU_KERNEL_PRIVATE */
  
+diff --git a/osfmk/mach/shared_region.h b/osfmk/mach/shared_region.h
+index f7c55b3..e1b4d75 100644
+--- a/osfmk/mach/shared_region.h
++++ b/osfmk/mach/shared_region.h
+@@ -88,7 +88,7 @@
+ /* ARM64_TODO: move to higher memory */
+ #endif
+ #define SHARED_REGION_BASE_ARM64                0x180000000ULL
+-#define SHARED_REGION_SIZE_ARM64                0x180000000ULL
++#define SHARED_REGION_SIZE_ARM64                0x200000000ULL
+ #define SHARED_REGION_NESTING_BASE_ARM64        SHARED_REGION_BASE_ARM64
+ #define SHARED_REGION_NESTING_SIZE_ARM64        SHARED_REGION_SIZE_ARM64
+ #define SHARED_REGION_NESTING_MIN_ARM64         ?
 diff --git a/osfmk/prng/prng_random.c b/osfmk/prng/prng_random.c
 index 504b3fa..ad7ae6f 100644
 --- a/osfmk/prng/prng_random.c
