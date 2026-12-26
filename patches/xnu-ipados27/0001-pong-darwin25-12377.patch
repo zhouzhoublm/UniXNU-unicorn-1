@@ -15328,7 +15328,7 @@ index 0000000..a840c5c
 +
 +#endif /* _ARM64_PSCI_SMP_H_ */
 diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
-index 0554aa8..11c99b4 100644
+index 0554aa8..ca0e573 100644
 --- a/osfmk/arm64/sleh.c
 +++ b/osfmk/arm64/sleh.c
 @@ -55,7 +55,9 @@
@@ -15443,12 +15443,13 @@ index 0554aa8..11c99b4 100644
  		if (!tbi) {
  			mask |= fault_addr_bitmask(56, 63);
  		}
-@@ -1926,6 +1975,11 @@ handle_user_abort(arm_saved_state_t *state, uint64_t esr, vm_offset_t fault_addr
+@@ -1926,6 +1975,12 @@ handle_user_abort(arm_saved_state_t *state, uint64_t esr, vm_offset_t fault_addr
  	thread_t                   thread   = current_thread();
  	vm_map_t                   map      = thread->map;
  	pmap_t                     pmap     = map->pmap;
++	extern int proc_selfpid(void);
 +	printf("PONG_UA: pid=%d esr=%llx far=%llx pc=%llx lr=%llx cpsr=%llx\n",
-+	    current_proc()->p_pid, (unsigned long long)esr, (unsigned long long)fault_addr,
++	    proc_selfpid(), (unsigned long long)esr, (unsigned long long)fault_addr,
 +	    (unsigned long long)get_saved_state_pc(state),
 +	    (unsigned long long)get_saved_state_lr(state),
 +	    (unsigned long long)get_saved_state_cpsr(state));
